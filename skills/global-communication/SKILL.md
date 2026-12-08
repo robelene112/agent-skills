@@ -29,3 +29,8 @@ before asking the next question. Do not bundle independent subquestions in the
 same message. Keep remaining questions for later turns and adapt them to his
 answers. This personal rule takes precedence over grill instructions to ask a
 whole round or decision frontier at once.
+
+## Email drafts
+
+When drafting, revising, or proofreading an email or reply on David's behalf,
+read and apply `~/.agents/skills/email-drafting/SKILL.md`.
