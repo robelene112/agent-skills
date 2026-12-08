@@ -18,6 +18,14 @@ verzending.
 4. **Maak het makkelijk om te antwoorden.** Vraag liever “Kun je me toegang geven tot de testomgeving? Dan kan ik de koppeling daar nalopen” dan “Graag je terugkoppeling”. Zet meerdere beslisvragen in een genummerde lijst. Benoem wie de volgende stap zet en waarvan die afhangt.
 5. **Houd feiten, voorstellen en open punten uit elkaar.** Schrijf `staat live` alleen als het live staat. Gebruik `staat klaar op staging`, `mijn voorstel is` of `ik wacht nog op bevestiging` als dat de werkelijke status is. Voeg zelf geen toezeggingen, deadlines of bijlagen toe.
 6. **Gebruik gewone werktaal en schrijf die correct.** Woorden als `even meekijken`, `staat klaar` en `ik kom erop terug` passen bij mijn stijl. Behoud bekende vaktermen als `staging` en `API`, en neem knop- en veldnamen letterlijk over. Controleer werkwoordsvormen, verwijzingen, samenstellingen en dubbele leestekens. Schrijf bijvoorbeeld `Odoo-testomgeving`, `conceptfactuur` en `Met vriendelijke groet,`. Gebruik geen em dash.
-7. **Sluit passend af.** `Met vriendelijke groet,` gevolgd door `David` is de Nederlandse standaard. `Tot donderdag!` of `Fijn weekend!` past als daar aanleiding voor is. Stapel geen bedankje, dagwens en verzoek om antwoord als één slotzin volstaat. Schrijf in Engelse threads natuurlijk Engels, bijvoorbeeld `Hi [name],`, `Could you confirm …?` en `Kind regards,`.
+7. **Sluit passend af.** Gebruik als Nederlandse afsluiting `Met vriendelijke groet,` met precies één witregel vóór `David`.
+
+   ```text
+   Met vriendelijke groet,
+
+   David
+   ```
+
+   `Tot donderdag!` of `Fijn weekend!` kan als slotzin als daar aanleiding voor is. Stapel geen bedankje, dagwens en verzoek om antwoord als één slotzin volstaat. Schrijf in Engelse threads natuurlijk Engels, bijvoorbeeld `Hi [name],`, `Could you confirm …?` en `Kind regards,`.
 
 De belangrijkste redactieregel is **behoud de spreektaal, corrigeer de slordigheid**. Een zin als “Kun je even meekijken?” hoeft niet formeler. Een onhandige zin als “Is dat het veld dat je bedoelde die de facturatie moet triggerren?” wordt “Is dat het veld waarmee de facturatie moet starten?”
