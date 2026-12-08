@@ -28,31 +28,32 @@ not make them necessary or resolve the clutter.
 
 ## Consulting workspaces and customer repositories
 
-David is an ERP consultant working with Odoo. On his work laptop he keeps a
-directory per customer or project, containing his personal notes and often one
-or more nested Git repositories with the customer's Odoo code. In this layout,
-the enclosing customer/project directory is his own workspace outside Git; the
-nested repositories contain customer project material that may be shared or
-delivered to the customer. Keep those two purposes separate. Apply this boundary
-wherever that consulting work is performed, not only on the work laptop.
+David is an ERP consultant working with Odoo. On his work laptop, each customer
+or project has a workspace under `~/projects/`. It contains his personal notes
+and may contain one or more Git repositories for the customer's Odoo code. Keep
+the enclosing project directory outside Git. Never run `git init` there. The
+nested repositories hold material that may be shared with or delivered to the
+customer. Apply this boundary wherever David does this consulting work.
 
 Determine the enclosing workspace and actual repository roots from the existing
 layout, Git metadata and project instructions before choosing a file location.
 The current working directory alone does not establish that boundary. Account
 for worktrees and resolved symlinks; a repository's `.git` may be a file.
 
-- Put useful personal consultant notes in the enclosing customer/project
-  workspace, following its existing organization and reusing existing notes.
-  Personal meeting notes, drafts, agent memory, handoffs and private agent
-  instructions belong outside the customer repositories.
+- Treat David's personal notes as read-only, including `notes.txt` and notes
+  under other names. Leave those files untouched when asked to take notes.
+- When agent notes are worth keeping, use a clearly agent-owned file in the
+  enclosing project directory, outside every customer repository. Reuse an
+  existing agent notes file when suitable. Keep drafts, handoffs, agent memory
+  and private agent instructions outside the customer repositories too.
 - Keep temporary research, scratch files and one-off investigation scripts in
   the session or external temporary storage and clean them up. Permission to
   write in the enclosing workspace does not make unnecessary persistence useful.
-- Make authorized customer code, test, configuration and maintained technical
-  documentation changes in the appropriate repository. Knowledge that belongs
-  with the customer's delivered code can be documented there; knowledge for
-  David's personal consulting work or the agent's own working context stays in
-  the enclosing workspace when it merits keeping.
+- Make authorized code, test and configuration changes in the appropriate
+  customer repository. Treat customer or repository documentation as a separate
+  deliverable when David explicitly asks for `documentatie` or `docs`. Use the
+  intended documentation location. Interpret `aantekeningen` as notes in the
+  enclosing workspace and follow the notes ownership rules above.
 
 Choose autonomously by purpose, audience and ownership. A file's extension or
 ignored status does not make personal material appropriate for a customer
@@ -73,6 +74,8 @@ Follow the existing structure and update existing documentation where possible.
 Create a new reference only when the knowledge has a clear project use and no
 appropriate maintained location exists. Preserve the necessary conclusion and
 an essential source link when useful, rather than the whole research trail.
+For consulting work, apply the documentation boundary above before recording
+project knowledge in a customer repository.
 
 Requested workflow outputs such as specs and ADRs remain valid deliverables.
 A generic skill template suggesting extra reports or notes is not by itself a
