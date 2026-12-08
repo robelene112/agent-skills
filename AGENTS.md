@@ -5,7 +5,8 @@ Own skills live in `skills/`. The pinned Matt Pocock snapshot lives in
 `vendor/matt-pocock/source.json`. Preserve upstream files and their license.
 Put personal choices in own skills and project choices in the project's rules.
 
-Read `skills/global-communication/SKILL.md` and
+Apply the global `direct:` exception to routine skill loading below. Otherwise,
+read `skills/global-communication/SKILL.md` and
 `skills/workspace-hygiene/SKILL.md` for every task. For software or
 environment work, read `skills/proactive-updates/SKILL.md`. For software
 development, read `skills/development-preferences/SKILL.md`; for development

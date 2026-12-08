@@ -1,5 +1,14 @@
 # Personal instructions
 
+When David starts his message with `direct:` (for example, `direct: is gras
+groen?`), answer the request directly. For that request, skip routine personal
+skill loading, skills synchronization, maintenance checks and proactive Outlook
+work. Use only the context and tools the request needs. Apply the relevant
+task-specific instructions and permissions. The email and hosting constraints
+below apply to every request. Resume the normal rules on the next request
+unless David uses the prefix again. Apply this exception before any of the
+startup steps below, including machine-specific steps.
+
 At the start of every task, read and apply
 `~/.agents/skills/global-communication/SKILL.md` and
 `~/.agents/skills/workspace-hygiene/SKILL.md`. These communication and workspace
@@ -20,11 +29,11 @@ subdomains, following the project's deployment instructions. A custom domain
 pointing at Sites does not meet this requirement. Apply this hosting constraint
 before selecting a website or prototype skill.
 
-At the start of each session, and during software or environment work, read and
-apply `~/.agents/skills/proactive-updates/SKILL.md`. Synchronize the shared skills
-source at startup as described there, and proactively notice worthwhile updates
-to relevant Git repositories, tools, container images, dependencies and
-operating-system packages during work.
+On the first non-direct request of each session, and during software or
+environment work, read and apply `~/.agents/skills/proactive-updates/SKILL.md`.
+Synchronize the shared skills source as described there, and proactively notice
+worthwhile updates to relevant Git repositories, tools, container images,
+dependencies and operating-system packages during work.
 
 For software development, also read and apply
 `~/.agents/skills/github-issues/SKILL.md` and

@@ -28,8 +28,9 @@ python3 ~/.agents/skills/outlook-local/scripts/outlook-local.py probe
 The installer preserves existing configuration and stops on skill conflicts.
 It also configures Claude Code when `~/.claude/` already exists or `--claude`
 is supplied. Start a new agent session to load the global instructions. The
-setup adds a Windows/WSL startup instruction that loads the Outlook skill at
-the start of each agent session. Setup itself does not start Outlook or read mail.
+setup adds a Windows/WSL startup instruction that loads the Outlook skill on
+the first request without `direct:` in each session. Setup itself does not start
+Outlook or read mail.
 
 ## Proactive use during sessions
 

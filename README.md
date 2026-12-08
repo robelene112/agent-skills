@@ -21,6 +21,11 @@ kopie van Matt Pococks volledige stabiele skillset:
 | Beoordeling van bestaande skills | [Review](docs/REVIEW.md) | Behouden, verplaatsen en vervangen onderbouwd |
 | Bron en bestandscontrole | [source.json](vendor/matt-pocock/source.json) | Actuele bronrevision en SHA-256-hashes |
 
+Begin een bericht met `direct:` om één vraag zonder de gebruikelijke opstart af
+te handelen. Typ bijvoorbeeld `direct: kun je test bereiken via MCP?`. De agent
+doet alleen wat voor die vraag nodig is. Bij je volgende bericht gelden de
+normale startregels weer, tenzij je opnieuw `direct:` gebruikt.
+
 `dev-loop` is op verzoek verwijderd, inclusief de globale, lokale Odoo- en oude
 laptopvarianten op de VPS. Ontwikkeling gebruikt Matt Pococks skills rechtstreeks
 en volgt de projectafspraken. De voorkeur om na een afgeronde grill zelfstandig
@@ -83,7 +88,8 @@ en melden concrete verbeteringen met hun impact. Uitvoeren volgt de bestaande
 autorisatie en de updateprocedure van het project of de omgeving. Dit legt geen
 nieuwe periodieke systeemaudit vast.
 
-Bij sessiestart controleert de agent de bronrepository van de gedeelde skills.
+Bij het eerste gewone verzoek van een sessie controleert de agent de
+bronrepository van de gedeelde skills.
 Voor taakgebonden repositories gebeurt dat voordat het werk erin begint. Een
 schone checkout met de verwachte upstream, zonder eigen commits of gelijktijdig
 werk, mag zelfstandig worden bijgewerkt met `git pull --ff-only`. Lokale
@@ -169,12 +175,13 @@ De Outlook-skill wordt afzonderlijk geactiveerd in de Windows/WSL-omgeving met
 klassiek Outlook. Zie [lokale Outlook-installatie](environments/windows-wsl/OUTLOOK.md).
 De standaard omvat alle gekoppelde mailboxen en toegankelijke mailmappen,
 inclusief spam en verwijderde items. Op WSL activeert de globale ingang de skill
-bij sessiestart: agents lezen tijdens actieve sessies proactief nieuwe mail en
-melden relevante acties, deadlines en urgentie. Voor projectwerk lezen zij eerst
-vrijwel alle relevante correspondentie rond het project en de contactpersonen,
-ook gelezen, verzonden en oudere berichten. Zoeken op `--participant` neemt zowel
-afzender als ontvangers mee. Een lokale controlecursor voorkomt onnodig herhalen
-van de algemene mailcheck; die is geen historische grens voor projectcontext.
+bij het eerste gewone verzoek. Agents lezen tijdens actieve sessies proactief
+nieuwe mail en melden relevante acties, deadlines en urgentie. Voor projectwerk
+lezen zij eerst vrijwel alle relevante correspondentie rond het project en de
+contactpersonen, ook gelezen, verzonden en oudere berichten. Zoeken op
+`--participant` neemt zowel afzender als ontvangers mee. Een lokale controlecursor
+voorkomt onnodig herhalen van de algemene mailcheck. Voor projectcontext blijft
+de volledige relevante mailgeschiedenis leidend.
 Dit stelt geen timer of achtergrondtaak in. De helper leest en zoekt, controleert de
 ongelezenstatus en herstelt die alleen wanneer een oorspronkelijk ongelezen
 bericht tijdens het lezen toch als gelezen is gemarkeerd. Gewone leesacties
