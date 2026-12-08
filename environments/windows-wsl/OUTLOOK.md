@@ -58,3 +58,44 @@ Defaults are all attached mailboxes and accessible mail folders, including
 Deleted Items and Junk. Read/search only, with the user's authorized exception
 to restore a message that was unread before the helper read it. Do not assume
 an online profile is a fully synchronized historical mailbox.
+
+## Block programmatic sending
+
+The helper exposes only mailbox discovery, search and reading. A Windows
+process running as David can still automate Outlook outside the helper if
+Windows and Outlook permit it. Use Outlook's own policy to block that path.
+Apply it through the authorized Windows or Microsoft 365 administrator on
+the work laptop. The shared skills installer does not change Windows policy.
+
+In the [Microsoft Office administrative templates](https://www.microsoft.com/en-us/download/details.aspx?id=49030),
+configure these policies under **User Configuration > Administrative Templates
+> Microsoft Outlook 2016 > Security > Security Form Settings** for classic
+Outlook, including the Microsoft 365 classic client:
+
+1. **Outlook Security Mode**: select **Use Outlook Security Group Policy**.
+2. Under **Programmatic Security**, enable **Configure Outlook object model
+   prompt when sending mail** and select **Automatically Deny**.
+
+The send setting applies to programmatic sends through the Outlook Object
+Model, the route used by an external Outlook script. Outlook's manual Send
+button remains available. Check that the existing search and read commands
+still work after the policy has taken effect. Other Object Model Guard settings
+for address and mailbox access are separate. See [Microsoft's Object Model
+Guard documentation](https://learn.microsoft.com/en-us/office/vba/outlook/how-to/security/security-behavior-of-the-outlook-object-model)
+and [the Outlook 16 policy definitions](https://getrff.com/admx/outlk16/L_OOMSend/).
+
+Run the bundled `probe` on Windows/WSL after the administrator has applied
+the policy and Outlook has reloaded it. In `programmatic_send_policy`,
+`deny_policy_present` means the current user's Office policy reads
+`AdminSecurityMode = 3` and `PromptOOMSend = 0`. Treat that as configuration
+evidence. The probe does not test a send or verify runtime enforcement.
+`deny_policy_not_found` means this pair was not found.
+`not_verified` means the helper could not check it. For an end-to-end policy
+test, use a test profile or mailbox with delivery isolated by the administrator.
+
+This Outlook policy covers the Object Model route. If a mail connector is
+available to agents, limit it to reading at the permission source. For Microsoft
+Graph, use [mail read permissions and omit send permissions](https://learn.microsoft.com/en-us/graph/permissions-reference#mailread).
+Keep agents out of interactive Outlook and webmail sessions that can send.
+An environment that exposes only a mailbox reader and isolates the user's
+interactive Windows and mail credentials provides a stronger boundary.

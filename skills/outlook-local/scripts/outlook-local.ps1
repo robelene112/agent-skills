@@ -21,6 +21,32 @@ function Get-OutlookUnread($Item) {
     return $state
 }
 
+function Get-OutlookSendPolicy([string]$Version) {
+    $result = [ordered]@{
+        status = 'not_verified'
+        admin_security_mode = $null
+        prompt_oom_send = $null
+    }
+    if ($Version -notmatch '^(\d+\.\d+)(?:\.|$)') { return $result }
+    $key = 'HKCU:\Software\Policies\Microsoft\Office\' + $Matches[1] + '\Outlook\Security'
+    try {
+        $policy = Get-ItemProperty -LiteralPath $key -ErrorAction Stop
+    } catch [System.Management.Automation.ItemNotFoundException] {
+        $result.status = 'deny_policy_not_found'
+        return $result
+    } catch {
+        return $result
+    }
+    $result.admin_security_mode = $policy.AdminSecurityMode
+    $result.prompt_oom_send = $policy.PromptOOMSend
+    $result.status = 'deny_policy_not_found'
+    if ($policy.AdminSecurityMode -is [int] -and $policy.AdminSecurityMode -eq 3 -and
+        $policy.PromptOOMSend -is [int] -and $policy.PromptOOMSend -eq 0) {
+        $result.status = 'deny_policy_present'
+    }
+    return $result
+}
+
 function Get-TextOption($Options, [string]$Name, [string]$Default = '') {
     if (-not $Options.ContainsKey($Name)) { return $Default }
     if ($Options[$Name] -isnot [string]) { throw "$Name must be a string" }
@@ -475,6 +501,7 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
     }
     if ($Operation -eq 'probe') {
         $base.folders = @($context.folders.ToArray() | Select-Object store_id, store_name, folder_id, path, mail_folder)
+        $base.programmatic_send_policy = Get-OutlookSendPolicy $environment.outlook_version
         $base.discovery_complete = ($context.issues.Count -eq 0)
         $base.issues = @($context.issues.ToArray())
         $base.timings_ms = @{folder_discovery = [math]::Round($discoveryMs, 1); total = [math]::Round($context.clock.Elapsed.TotalMilliseconds, 1)}

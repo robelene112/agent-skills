@@ -7,7 +7,11 @@ preferences apply across machines and task domains.
 
 Provide email drafts only in chat. David sends them himself. Never send,
 reply to, forward or schedule email on his behalf, even if a task asks to send
-it. Keep drafts out of mail apps and mailboxes.
+it. Keep drafts out of mail apps and mailboxes. When asked to coordinate with
+someone by email, put the suggested message in chat. Use the configured
+Outlook read helper for local mailbox access. Report a blocked lookup and
+continue independent work. Do not automate Outlook separately through scripts
+or UI controls.
 
 For websites and prototypes, never use OpenAI/ChatGPT Sites or its skills,
 plugins or tools, including equivalent OpenAI-hosted website/prototype features.

@@ -111,6 +111,11 @@ attached stores/folders. These values are runtime data, not public configuration
 All visible folder trees are discovered, including non-mail folders; `search`
 checks the mail folders in those trees. Missing stores/folders produce issues.
 
+The probe also reports `programmatic_send_policy`. This read-only registry
+check is separate from folder discovery and does not attempt delivery. See
+the [Windows policy setup](../../../environments/windows-wsl/OUTLOOK.md#block-programmatic-sending)
+for the status values and their limits.
+
 `search` options:
 
 | Option | Meaning |

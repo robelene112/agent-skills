@@ -227,6 +227,40 @@ function Invoke-Case([string]$Name, [scriptblock]$Body) {
     Write-Host ('PASS ' + $Name)
 }
 
+Invoke-Case 'send policy probe distinguishes a configured deny from other states' {
+    $script:fixtureSendPolicy = $null
+    $script:fixtureSendPolicyAccessDenied = $false
+    function Get-ItemProperty($LiteralPath, $ErrorAction) {
+        $script:fixtureSendPolicyPath = $LiteralPath
+        if ($script:fixtureSendPolicyAccessDenied) {
+            throw [System.UnauthorizedAccessException]::new()
+        }
+        if ($null -eq $script:fixtureSendPolicy) {
+            throw [System.Management.Automation.ItemNotFoundException]::new()
+        }
+        return $script:fixtureSendPolicy
+    }
+
+    $app = New-Fixture
+    $app.Version = '16.0.20430'
+    $result = Invoke-OutlookRequest $app 'probe' @{}
+    Assert-True ($script:fixtureSendPolicyPath -eq 'HKCU:\Software\Policies\Microsoft\Office\16.0\Outlook\Security') 'Unexpected policy key'
+    Assert-True ($result.discovery_complete -and $result.programmatic_send_policy.status -eq 'deny_policy_not_found') 'Missing policy blocked discovery or looked protected'
+
+    $script:fixtureSendPolicy = @{AdminSecurityMode = 3; PromptOOMSend = 0}
+    $result = Invoke-OutlookRequest $app 'probe' @{}
+    Assert-True ($result.programmatic_send_policy.status -eq 'deny_policy_present') 'Configured deny policy was missed'
+    $script:fixtureSendPolicy.Remove('PromptOOMSend')
+    Assert-True ((Get-OutlookSendPolicy $app.Version).status -eq 'deny_policy_not_found') 'Missing send setting looked protected'
+    $script:fixtureSendPolicy.PromptOOMSend = 0
+    $script:fixtureSendPolicy.AdminSecurityMode = 0
+    Assert-True ((Get-OutlookSendPolicy $app.Version).status -eq 'deny_policy_not_found') 'Inactive security policy looked protected'
+    $script:fixtureSendPolicyAccessDenied = $true
+    Assert-True ((Get-OutlookSendPolicy $app.Version).status -eq 'not_verified') 'Registry access error was treated as verified'
+    Assert-True ((Get-OutlookSendPolicy 'unknown').status -eq 'not_verified') 'Invalid version was treated as verified'
+    Remove-Variable fixtureSendPolicy, fixtureSendPolicyAccessDenied, fixtureSendPolicyPath -Scope Script
+}
+
 Invoke-Case 'all stores, nested folders, deleted and junk; no normal saves' {
     $app = New-Fixture
     $result = Invoke-OutlookRequest $app 'search' @{}
