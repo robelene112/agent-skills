@@ -18,7 +18,7 @@ import tempfile
 REMOTE = 'https://github.com/robelene112/agent-skills.git'
 PERSONAL = (
     'global-communication', 'workspace-hygiene', 'proactive-updates',
-    'github-issues', 'development-preferences', 'email-drafting',
+    'github-issues', 'development-preferences', 'email-drafting', 'stappen',
 )
 BEGIN = '<!-- agent-skills:begin -->'
 END = '<!-- agent-skills:end -->'

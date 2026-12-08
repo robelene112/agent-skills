@@ -10,6 +10,7 @@ kopie van Matt Pococks volledige stabiele skillset:
 | Odoo 20-frameworkkennis | [odoo-20](skills/odoo-20/SKILL.md) | Geïnstalleerd in het Odoo BI-project |
 | Globale communicatieregels | [global-communication](skills/global-communication/SKILL.md) | Geen em dashes; vragen in de chat; tijdens een grill één vraag per keer |
 | Mailconcepten | [email-drafting](skills/email-drafting/SKILL.md) | Nederlandse en Engelse concepten in Davids stijl, uitsluitend in de chat. David verstuurt zelf |
+| Instructies volgen | [$stappen](skills/stappen/SKILL.md) | Korte, genummerde instructies met één actie per stap |
 | Bestanden en werkaantekeningen | [workspace-hygiene](skills/workspace-hygiene/SKILL.md) | Davids notities zijn alleen-lezen. Agentnotities staan buiten klantrepositories. |
 | Tracker voor ontwikkeling | [github-issues](skills/github-issues/SKILL.md) | Nieuwe tickets en trackerspecificaties zijn GitHub Issues |
 | Programmeerregels | [development-preferences](skills/development-preferences/SKILL.md) | UX boven developer experience; verzorgde UI; prototypes op eigen VPS en domeinen, geen OpenAI Sites; geen cyberwerk met beperkte toegang |
