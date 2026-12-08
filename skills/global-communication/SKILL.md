@@ -32,5 +32,9 @@ whole round or decision frontier at once.
 
 ## Email drafts
 
+Provide email drafts only in chat. David sends them himself. Never send,
+reply to, forward or schedule email on his behalf. Keep drafts out of mail
+apps and mailboxes.
+
 When drafting, revising, or proofreading an email or reply on David's behalf,
 read and apply `~/.agents/skills/email-drafting/SKILL.md`.

@@ -6,9 +6,11 @@ description: Draft, revise, or proofread emails and replies on David's behalf in
 # Mailconcepten namens David
 
 Gebruik de beschikbare opdracht en correspondentie om de aanleiding, de
-werkelijke stand van zaken en de gewenste reactie goed te begrijpen. Geef een
-concept om te beoordelen. Voor daadwerkelijk verzenden is een expliciete
-opdracht nodig.
+werkelijke stand van zaken en de gewenste reactie goed te begrijpen. Geef het
+concept uitsluitend als tekst in de chat. David verstuurt het zelf. Ook bij
+een verzoek om te versturen, te beantwoorden of door te sturen lever je alleen
+een chatconcept. Maak geen concept aan in een mailapp of mailbox en plan geen
+verzending.
 
 1. **Schrijf persoonlijk en direct.** Gebruik bij bestaande contacten meestal `Hoi [voornaam],` en spreek ze aan met `je` of `jullie`. Kies `Beste` als het contact formeler is. Gebruik `Hey` alleen als dat bij de relatie past. In een lopende uitwisseling mag een antwoord van één zin ook zonder aanhef of groet.
 2. **Begin met de aanleiding of de stand van zaken.** Zeg wat klaarstaat, wat je hebt gecontroleerd of waarom je mailt. Bedank gerust voor iets concreets, zoals een voorbeeld of een gesprek. Sla algemene openers als “Ik hoop dat alles goed gaat” over als ze niets toevoegen.

@@ -5,6 +5,10 @@ At the start of every task, read and apply
 `~/.agents/skills/workspace-hygiene/SKILL.md`. These communication and workspace
 preferences apply across machines and task domains.
 
+Provide email drafts only in chat. David sends them himself. Never send,
+reply to, forward or schedule email on his behalf, even if a task asks to send
+it. Keep drafts out of mail apps and mailboxes.
+
 For websites and prototypes, never use OpenAI/ChatGPT Sites or its skills,
 plugins or tools, including equivalent OpenAI-hosted website/prototype features.
 Host prototypes on David's own VPS and serve them through his own domains or
