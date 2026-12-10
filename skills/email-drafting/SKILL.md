@@ -12,6 +12,10 @@ een verzoek om te versturen, te beantwoorden of door te sturen lever je alleen
 een chatconcept. Maak geen concept aan in een mailapp of mailbox en plan geen
 verzending.
 
+Schrijf het mailconcept in platte tekst, zonder Markdown-opmaak. Laat vetdruk
+en cursief weg. Schrijf namen, knoplabels en codes rechtstreeks in de tekst,
+zonder sterretjes, underscores of backticks als opmaaktekens.
+
 1. **Schrijf persoonlijk en direct.** Gebruik bij bestaande contacten meestal `Hoi [voornaam],` en spreek ze aan met `je` of `jullie`. Kies `Beste` als het contact formeler is. Gebruik `Hey` alleen als dat bij de relatie past. In een lopende uitwisseling mag een antwoord van één zin ook zonder aanhef of groet.
 2. **Begin met de aanleiding of de stand van zaken.** Begin de eerste inhoudelijke zin nooit met ‘Ik’, ook bij een antwoord zonder aanhef. In het Engels geldt hetzelfde voor ‘I’ en vormen als ‘I’ve’. Zeg wat klaarstaat, wat je hebt gecontroleerd of waarom je mailt, bijvoorbeeld “De import staat klaar op staging.” Bedank gerust voor iets concreets, zoals een voorbeeld of een gesprek. Sla algemene openers over als ze niets toevoegen.
 3. **Leg uit wat de ontvanger ervan merkt.** Schrijf niet alleen “De automatisering werkt”, maar bijvoorbeeld “Zodra je de pakbon opslaat, maakt Odoo een conceptfactuur aan.” Gebruik waar nodig een concreet voorbeeld, een knopnaam of een exact aantal. Laat technische details weg die de ontvanger niet nodig heeft.
