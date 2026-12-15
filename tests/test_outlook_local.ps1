@@ -658,7 +658,8 @@ Invoke-Case 'list and save a selected attachment by session ref without opening 
     $listed = Invoke-OutlookRequest $app 'list-attachments' $options $runtime
     Assert-True ($listed.attachments.Count -eq 2 -and $listed.attachments[1].filename -ceq $selected.FileName) 'Wrong attachment names or count'
     Assert-True ($listed.unread_before -and $listed.unread_after -and $mail.Saves -eq 0) 'Listing modified mail'
-    $outputDir = [IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString())
+    $homeDir = [IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString())
+    $outputDir = [IO.Path]::Combine($homeDir, 'projects', 'Project Example', 'bijlagen')
     [void][IO.Directory]::CreateDirectory($outputDir)
     try {
         $options.index = $listed.attachments[1].index
@@ -667,7 +668,7 @@ Invoke-Case 'list and save a selected attachment by session ref without opening 
         Assert-True ($saved.attachment.path -ceq [IO.Path]::Combine($outputDir, $selected.FileName)) 'Unicode attachment filename was changed'
         Assert-True ([IO.File]::ReadAllText($saved.attachment.path) -ceq $selected.Contents) 'Wrong attachment saved'
         Assert-True ($saved.unread_before -and $saved.unread_after -and -not $saved.unread_restored -and $mail.Saves -eq 0 -and $mail.BodyReads -eq 0) 'Saving unnecessarily changed or read mail'
-    } finally { [IO.Directory]::Delete($outputDir, $true) }
+    } finally { [IO.Directory]::Delete($homeDir, $true) }
 }
 
 Invoke-Case 'attachment export stays in its destination, never overwrites, and cleans failed exports' {
@@ -675,7 +676,8 @@ Invoke-Case 'attachment export stays in its destination, never overwrites, and c
     $mail = $app.Session.GetItemFromID('Inbox', 'synthetic-a')
     $attachment = New-Object FakeAttachment -Property @{FileName = '../outside.xlsx'; Contents = 'first copy'; MarkRead = $mail}
     $mail.Attachments.Values.Add($attachment)
-    $outputDir = [IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString())
+    $homeDir = [IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString())
+    $outputDir = [IO.Path]::Combine($homeDir, 'projects', 'Project Example', 'bijlagen')
     [void][IO.Directory]::CreateDirectory($outputDir)
     try {
         $options = @{entry_id = 'Inbox'; store_id = 'synthetic-a'; index = 1; output_dir = $outputDir}
@@ -696,7 +698,28 @@ Invoke-Case 'attachment export stays in its destination, never overwrites, and c
         $failed = $false
         try { [void](Invoke-OutlookRequest $app 'save-attachment' $options) } catch { $failed = $_.Exception.Message -like '*UNREAD_STATE_UNVERIFIED*' }
         Assert-True ($failed -and [IO.Directory]::GetFiles($outputDir).Count -eq 1) 'Unread verification failure published an attachment'
-    } finally { [IO.Directory]::Delete($outputDir, $true) }
+    } finally { [IO.Directory]::Delete($homeDir, $true) }
+}
+
+Invoke-Case 'attachment export refuses other folders and Git worktrees' {
+    $app = New-Fixture
+    $mail = $app.Session.GetItemFromID('Inbox', 'synthetic-a')
+    $mail.Attachments.Values.Add((New-Object FakeAttachment -Property @{FileName = 'prices.xlsx'}))
+    $homeDir = [IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString())
+    $project = [IO.Path]::Combine($homeDir, 'projects', 'Customer')
+    $outputDir = [IO.Path]::Combine($project, 'bijlagen')
+    [void][IO.Directory]::CreateDirectory($outputDir)
+    try {
+        $options = @{entry_id = 'Inbox'; store_id = 'synthetic-a'; index = 1; output_dir = $project}
+        $failed = $false
+        try { [void](Invoke-OutlookRequest $app 'save-attachment' $options) } catch { $failed = $_.Exception.Message -like '*bijlagen folder*' }
+        Assert-True $failed 'A loose attachment in the project root was allowed'
+        $options.output_dir = $outputDir
+        [IO.File]::WriteAllText([IO.Path]::Combine($project, '.git'), 'gitdir: elsewhere')
+        $failed = $false
+        try { [void](Invoke-OutlookRequest $app 'save-attachment' $options) } catch { $failed = $_.Exception.Message -like '*worktrees*' }
+        Assert-True ($failed -and [IO.Directory]::GetFiles($outputDir).Count -eq 0) 'A file was written inside a Git worktree'
+    } finally { [IO.Directory]::Delete($homeDir, $true) }
 }
 
 Write-Host ("All $script:passed Outlook cases passed using synthetic data.")

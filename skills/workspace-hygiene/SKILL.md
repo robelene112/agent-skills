@@ -17,7 +17,7 @@ request before making the proposed changes.
 ## Working material stays temporary
 
 Keep exploratory notes and intermediate findings in the session by default.
-When files are needed for a tool, experiment or download, use a task-specific
+For tools, experiments and temporary downloads, use a task-specific
 directory in the platform's temporary storage outside the project checkout.
 Follow environment storage rules for sizeable artifacts. Reuse an established
 external cache when appropriate.
@@ -40,6 +40,11 @@ layout, Git metadata and project instructions before choosing a file location.
 The current working directory alone does not establish that boundary. Account
 for worktrees and resolved symlinks; a repository's `.git` may be a file.
 
+- Keep downloaded email attachments in `~/projects/<project>/bijlagen/`, alongside
+  the customer repositories and outside Git. Create `bijlagen` if missing. Keep
+  the originals there after processing, even when only needed for an import or
+  analysis. Only intermediate working copies are temporary. If the project is
+  unclear, ask David in chat before downloading.
 - Treat David's personal notes as read-only, including `notes.txt` and notes
   under other names. Leave those files untouched when asked to take notes.
 - When agent notes are worth keeping, use a clearly agent-owned file in the

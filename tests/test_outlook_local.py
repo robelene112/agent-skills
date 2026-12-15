@@ -164,25 +164,74 @@ for line in sys.stdin:
         self.assertFalse(data['unread_state_verified'])
 
     def test_attachment_save_converts_wsl_destination_and_returns_local_path(self):
-        windows_dir = r'C:\Users\Fixture\Price lists'
+        windows_dir = r'\\wsl.localhost\Ubuntu\home\fixture\projects\Price lists\bijlagen'
         name = 'price list é.xlsx'
         payload = {'ok': True, 'attachment': {'saved_name': name, 'path': windows_dir + '\\' + name}}
         result = subprocess.CompletedProcess([], 0, json.dumps(payload).encode(), b'')
         translated = subprocess.CompletedProcess([], 0, windows_dir + '\r\n', '')
-        with tempfile.TemporaryDirectory() as output_dir:
-            local = Path(output_dir).resolve()
+        with tempfile.TemporaryDirectory() as home, patch.object(Path, 'home', return_value=Path(home)):
+            local = Path(home).resolve() / 'projects' / 'Price lists' / 'bijlagen'
+            (local.parent / 'customer' / '.git').mkdir(parents=True)
             with patch.object(HELPER, 'os', SimpleNamespace(name='posix')), \
                     patch.object(sys, 'argv', ['outlook-local.py', 'save-attachment', '--entry-id', 'mail',
-                                              '--store-id', 'store', '--index', '2', '--output-dir', output_dir]), \
+                                              '--store-id', 'store', '--index', '2', '--output-dir', str(local)]), \
                     patch.object(HELPER, 'invocation', return_value=['fake']) as build, \
                     patch.object(HELPER.subprocess, 'run', side_effect=[translated, result]) as run, \
                     redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(HELPER.main(), 0)
+            self.assertTrue(local.is_dir())
             self.assertEqual(run.call_args_list[0].args[0], ['wslpath', '-w', str(local)])
             self.assertEqual(build.call_args.args[0], 'save-attachment')
             self.assertEqual(build.call_args.args[1]['output_dir'], windows_dir)
             self.assertEqual(build.call_args.args[1]['index'], 2)
             self.assertEqual(json.loads(output.getvalue())['attachment']['path'], str(local / name))
+
+    def test_attachment_save_rejects_non_project_paths_and_worktrees_before_export(self):
+        with tempfile.TemporaryDirectory() as home, patch.object(Path, 'home', return_value=Path(home)):
+            project = Path(home) / 'projects' / 'Customer'
+            repo = project / 'code'
+            (repo / '.git').mkdir(parents=True)
+            for target in (Path(home) / 'bijlagen', project, project / 'other', repo / 'bijlagen',
+                           project.parent / 'Missing' / 'bijlagen', project / 'bijlagen' / 'other'):
+                with self.subTest(target=target):
+                    code, data, run = self.invoke(['save-attachment', '--entry-id', 'mail', '--store-id',
+                                                   'store', '--index', '1', '--output-dir', str(target)])
+                    self.assertEqual(code, 2)
+                    self.assertFalse(data['ok'])
+                    run.assert_not_called()
+            self.assertFalse((repo / 'bijlagen').exists())
+            target = project / 'bijlagen'
+            (project / '.git').write_text('gitdir: elsewhere')
+            with self.assertRaisesRegex(ValueError, 'Git'):
+                HELPER.prepare_attachment_output({'output_dir': str(target)})
+            self.assertFalse(target.exists())
+            (project / '.git').unlink()
+            (target / '.git').mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, 'Git'):
+                HELPER.prepare_attachment_output({'output_dir': str(target)})
+
+    @unittest.skipIf(sys.platform == 'win32', 'Creating Windows symlinks may require privileges')
+    def test_attachment_save_rejects_redirected_bijlagen_in_session(self):
+        with tempfile.TemporaryDirectory() as home, patch.object(Path, 'home', return_value=Path(home)):
+            project = Path(home) / 'projects' / 'Customer'
+            repo = project / 'code'
+            (repo / '.git').mkdir(parents=True)
+            (project / 'bijlagen').symlink_to(repo, target_is_directory=True)
+            request = {'action': 'save-attachment', 'options': {'ref': 'mail', 'index': 1,
+                        'output_dir': str(project / 'bijlagen')}}
+            child = """import json, sys
+print(json.dumps({'ok': True, 'ready': True}), flush=True)
+for line in sys.stdin:
+    print(json.dumps({'ok': True, 'action': json.loads(line)['action']}), flush=True)
+"""
+            stream = io.StringIO(json.dumps(request) + '\n{"action":"close"}\n')
+            with patch.object(HELPER, 'invocation', return_value=[sys.executable, '-u', '-c', child]), \
+                    patch.object(sys, 'stdin', stream), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(HELPER.session(10), 0)
+            _, rejected, closed = map(json.loads, output.getvalue().splitlines())
+            self.assertFalse(rejected['ok'])
+            self.assertIn('link', rejected['error'])
+            self.assertEqual(closed['action'], 'close')
 
     def test_policy_failure_is_reported_without_retry(self):
         result = subprocess.CompletedProcess([], 1, b'', b'Script execution is disabled.')

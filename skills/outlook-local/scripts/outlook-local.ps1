@@ -409,14 +409,26 @@ function Invoke-OutlookAttachments($Item, [string]$Operation, $Options, $Context
                 if (-not [IO.Path]::IsPathRooted($outputDir) -or -not [IO.Directory]::Exists($outputDir)) {
                     throw 'output_dir must be an existing absolute directory.'
                 }
+                $folder = [IO.DirectoryInfo]::new($outputDir)
+                if ($folder.Name -cne 'bijlagen' -or $folder.Parent.Parent.Name -ne 'projects') {
+                    throw 'Save attachments in the project bijlagen folder.'
+                }
+                while ($null -ne $folder) {
+                    $marker = [IO.Path]::Combine($folder.FullName, '.git')
+                    if ($folder.Name -eq '.git' -or [IO.Directory]::Exists($marker) -or [IO.File]::Exists($marker)) {
+                        throw 'Keep bijlagen outside Git repositories and worktrees.'
+                    }
+                    $folder = $folder.Parent
+                }
                 $attachment = $attachments.Item($index)
                 $filename = [string](Get-OutlookValue $attachment 'FileName')
                 # The sender controls the filename. Make it a single filesystem component.
                 $name = ($filename -replace '[<>:"/\\|?*\x00-\x1f]', '_').TrimEnd(' ', '.')
                 if (-not $name) { $name = 'attachment' }
+                if ($name -ieq '.git') { $name = '_git' }
                 if ($name -match '^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9\u00b9\u00b2\u00b3]|LPT[1-9\u00b9\u00b2\u00b3]) *(?:\.|$)') { $name = '_' + $name }
                 $target = [IO.Path]::Combine($outputDir, $name)
-                if ([IO.File]::Exists($target) -or [IO.Directory]::Exists($target)) { throw 'The attachment destination already exists. Choose another directory.' }
+                if ([IO.File]::Exists($target) -or [IO.Directory]::Exists($target)) { throw 'The attachment destination already exists. Check the existing copy in bijlagen.' }
                 $temporary = [IO.Path]::Combine($outputDir, '.outlook-' + [Guid]::NewGuid().ToString('N') + '.tmp')
                 [void]$attachment.SaveAsFile($temporary)
                 $result.attachment = @{index = $index; filename = $filename; saved_name = $name; path = $target}

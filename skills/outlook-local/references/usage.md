@@ -200,22 +200,25 @@ session state and leave unread verification incomplete.
 ### Attachments
 
 Find the message with `search`, then list the attachments by message identity.
-Save the selected index from that list. Choose an existing output directory
-outside customer Git working trees that Windows can write to, such as a directory
-under `/mnt/c/` on WSL. For temporary processing, use a task-specific temporary
-directory and remove it when finished.
+Save the selected index under `~/projects/<project>/bijlagen/`. Identify the
+existing project workspace from the task, even when running from a nested
+customer checkout. Ask in chat if the project is unclear. The wrapper creates
+`bijlagen` when needed and rejects other destinations, Git working trees and
+redirected attachment folders. Preserve downloaded originals after processing.
+Only derived working copies belong in temporary storage. If Windows cannot
+write to the project folder, report the error and keep the destination unchanged.
 
 ```bash
 python3 outlook-local.py list-attachments --store-id STORE_ID --entry-id ENTRY_ID
 python3 outlook-local.py save-attachment --store-id STORE_ID --entry-id ENTRY_ID \
-  --index 2 --output-dir "$output_dir"
+  --index 2 --output-dir "$HOME/projects/Project Example/bijlagen"
 ```
 
 In an active helper session, use the message's `ref`.
 
 ```json
 {"action":"list-attachments","options":{"ref":"REF_FROM_MESSAGE"}}
-{"action":"save-attachment","options":{"ref":"REF_FROM_MESSAGE","index":2,"output_dir":"/mnt/c/path/to/output"}}
+{"action":"save-attachment","options":{"ref":"REF_FROM_MESSAGE","index":2,"output_dir":"~/projects/Project Example/bijlagen"}}
 ```
 
 The list includes Outlook's one-based indices and original filenames. Match the
@@ -223,7 +226,8 @@ filename before selecting an index. Saving writes one local file without opening
 it. The wrapper accepts paths in the current environment and returns the saved
 file's local path in `attachment.path`. The output includes the original name and
 the saved name. Unsafe filename characters are replaced and existing files
-are protected from overwrites. For a collision, choose a separate directory.
+are protected from overwrites. On a collision, check whether the existing file
+is the required version. If uncertain, report the conflict and keep it intact.
 Check the unread-state fields as for mail reads. Failed exports clean up
 temporary files when the helper can finish. After a hard timeout, inspect the
 output directory before retrying.

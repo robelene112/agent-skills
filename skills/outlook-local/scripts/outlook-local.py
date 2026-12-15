@@ -100,13 +100,26 @@ def invocation(action, options):
 
 
 def prepare_attachment_output(options):
-    """Pass an explicit existing destination to PowerShell, retaining its local path."""
+    """Keep downloads in the selected workspace, even when run inside a checkout."""
     directory = options.get('output_dir')
+    expected = 'Use ~/projects/<project>/bijlagen as output_dir for an existing project.'
     if not isinstance(directory, str) or not directory.strip():
-        raise ValueError('output_dir must name an existing directory.')
-    local = Path(directory).expanduser().resolve(strict=True)
-    if not local.is_dir():
-        raise ValueError('output_dir must name an existing directory.')
+        raise ValueError(expected)
+    target = Path(directory).expanduser()
+    if target.name != 'bijlagen' or '..' in target.parts:
+        raise ValueError(expected)
+    projects = (Path.home() / 'projects').resolve(strict=True)
+    project = target.parent.resolve(strict=True)
+    if project.parent != projects or not project.is_dir():
+        raise ValueError(expected)
+    local = project / 'bijlagen'
+    if local.is_symlink() or local.resolve() != local:
+        raise ValueError('The bijlagen folder must be a real project directory, not a link.')
+    for folder in (local, *local.parents):
+        marker = folder / '.git'
+        if marker.exists() or marker.is_symlink() or folder.name.lower() == '.git':
+            raise ValueError('Keep bijlagen outside Git repositories and worktrees.')
+    local.mkdir(mode=0o700, exist_ok=True)
     windows_path = str(local)
     if os.name != 'nt':
         windows_path = subprocess.run(
@@ -239,7 +252,7 @@ def main():
             command.add_argument('--html', action='store_true')
         if action == 'save-attachment':
             command.add_argument('--index', type=int, required=True, help='One-based index from list-attachments.')
-            command.add_argument('--output-dir', required=True, help='Existing directory for the saved file.')
+            command.add_argument('--output-dir', required=True, help='~/projects/<project>/bijlagen (created if missing).')
     args = vars(parser.parse_args())
     action, timeout = args.pop('action'), args.pop('timeout')
     if not 5 <= timeout <= 180:

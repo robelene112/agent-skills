@@ -66,6 +66,9 @@ Bij consultancywerk blijft de bovenliggende map onder `~/projects/` buiten Git.
 De agent mag Davids persoonlijke aantekeningen lezen en bewaart eigen notities
 die het bewaren waard zijn in een apart bestand naast de klantrepositories.
 Die repositories bevatten de Odoo-code die met de klant gedeeld kan worden.
+Gedownloade mailbijlagen blijven na verwerking bewaard in
+`~/projects/<project>/bijlagen/`, buiten de klantrepositories. De Outlook-helper
+maakt deze map zo nodig aan.
 Met `documentatie` of `docs` vraagt David expliciet om documentatiewerk voor de
 klant of repository. Deze afspraak geldt voor consultancywerk op iedere machine.
 
