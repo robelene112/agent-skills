@@ -22,6 +22,10 @@ Outlook read helper for local mailbox access. Report a blocked lookup and
 continue independent work. Do not automate Outlook separately through scripts
 or UI controls.
 
+When a task requires a browser, use headless mode by default. Use a visible
+browser window only when required, such as when David needs to take over or a
+required interaction cannot be completed headlessly.
+
 For websites and prototypes, never use OpenAI/ChatGPT Sites or its skills,
 plugins or tools, including equivalent OpenAI-hosted website/prototype features.
 Host prototypes on David's own VPS and serve them through his own domains or
