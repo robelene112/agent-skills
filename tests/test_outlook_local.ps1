@@ -27,6 +27,7 @@ public class FakeMail {
     public FakeRecipients Recipients {
         get { if (MarkReadOnRecipients) UnRead = false; return recipients; }
     }
+    public FakeAttachments Attachments = new FakeAttachments();
     public int Saves, BodyReads;
     public FakeFolder Parent;
     public string Text = "needle";
@@ -42,6 +43,21 @@ public class FakeMail {
         Saves++;
         if (FailSave) throw new InvalidOperationException("Synthetic save failure");
         Saved = true;
+    }
+}
+public class FakeAttachments {
+    public List<FakeAttachment> Values = new List<FakeAttachment>();
+    public int Count { get { return Values.Count; } }
+    public FakeAttachment Item(int index) { return Values[index - 1]; }
+}
+public class FakeAttachment {
+    public string FileName, Contents;
+    public FakeMail MarkRead;
+    public bool Fail;
+    public void SaveAsFile(string path) {
+        if (MarkRead != null) MarkRead.UnRead = false;
+        System.IO.File.WriteAllText(path, Contents);
+        if (Fail) throw new InvalidOperationException("Synthetic attachment save failure");
     }
 }
 public class FakeExchange {
@@ -626,6 +642,61 @@ Invoke-Case 'cooperative expiry finishes the current recipient list before resum
     Assert-True ($result.continuation -and -not $result.search_complete_in_outlook_data) 'Expiry did not preserve the search cursor'
     $result = Invoke-OutlookRequest $app 'search' @{continuation = $result.continuation} $runtime
     Assert-True ($result.search_complete_in_outlook_data -and $result.messages.Count -eq 1 -and $result.candidates_checked_total -eq 10) 'An unfinished recipient list silently lost a contact match'
+}
+
+Invoke-Case 'list and save a selected attachment by session ref without opening the mail body' {
+    $app = New-Fixture
+    $runtime = New-OutlookRuntime
+    $mail = $app.Session.GetItemFromID('Inbox', 'synthetic-a')
+    $selected = New-Object FakeAttachment
+    $selected.FileName = 'price list ' + [char]0xe9 + '.xlsx'
+    $selected.Contents = 'synthetic attachment'
+    $mail.Attachments.Values.Add((New-Object FakeAttachment -Property @{FileName = 'other.xlsx'}))
+    $mail.Attachments.Values.Add($selected)
+    $messages = (Invoke-OutlookRequest $app 'search' @{subject = 'tracker Inbox'; store_id = 'synthetic-a'} $runtime).messages
+    $options = @{ref = $messages[0].ref}
+    $listed = Invoke-OutlookRequest $app 'list-attachments' $options $runtime
+    Assert-True ($listed.attachments.Count -eq 2 -and $listed.attachments[1].filename -ceq $selected.FileName) 'Wrong attachment names or count'
+    Assert-True ($listed.unread_before -and $listed.unread_after -and $mail.Saves -eq 0) 'Listing modified mail'
+    $outputDir = [IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString())
+    [void][IO.Directory]::CreateDirectory($outputDir)
+    try {
+        $options.index = $listed.attachments[1].index
+        $options.output_dir = $outputDir
+        $saved = Invoke-OutlookRequest $app 'save-attachment' $options $runtime
+        Assert-True ($saved.attachment.path -ceq [IO.Path]::Combine($outputDir, $selected.FileName)) 'Unicode attachment filename was changed'
+        Assert-True ([IO.File]::ReadAllText($saved.attachment.path) -ceq $selected.Contents) 'Wrong attachment saved'
+        Assert-True ($saved.unread_before -and $saved.unread_after -and -not $saved.unread_restored -and $mail.Saves -eq 0 -and $mail.BodyReads -eq 0) 'Saving unnecessarily changed or read mail'
+    } finally { [IO.Directory]::Delete($outputDir, $true) }
+}
+
+Invoke-Case 'attachment export stays in its destination, never overwrites, and cleans failed exports' {
+    $app = New-Fixture
+    $mail = $app.Session.GetItemFromID('Inbox', 'synthetic-a')
+    $attachment = New-Object FakeAttachment -Property @{FileName = '../outside.xlsx'; Contents = 'first copy'; MarkRead = $mail}
+    $mail.Attachments.Values.Add($attachment)
+    $outputDir = [IO.Path]::Combine([IO.Path]::GetTempPath(), [guid]::NewGuid().ToString())
+    [void][IO.Directory]::CreateDirectory($outputDir)
+    try {
+        $options = @{entry_id = 'Inbox'; store_id = 'synthetic-a'; index = 1; output_dir = $outputDir}
+        $saved = Invoke-OutlookRequest $app 'save-attachment' $options
+        Assert-True ([IO.Path]::GetDirectoryName($saved.attachment.path) -ceq $outputDir) 'Attachment escaped the requested destination'
+        Assert-True ($mail.UnRead -and $saved.unread_restored -and $mail.Saves -eq 1) 'Saving lost the original unread flag'
+        $attachment.Contents = 'replacement'
+        $failed = $false
+        try { [void](Invoke-OutlookRequest $app 'save-attachment' $options) } catch { $failed = $_.Exception.Message -like '*destination already exists*' }
+        Assert-True ($failed -and [IO.File]::ReadAllText($saved.attachment.path) -ceq 'first copy') 'Existing attachment was overwritten'
+        $attachment.FileName = 'failed.xlsx'
+        $attachment.Fail = $true
+        $failed = $false
+        try { [void](Invoke-OutlookRequest $app 'save-attachment' $options) } catch { $failed = $_.Exception.Message -like '*Synthetic attachment save failure*' }
+        Assert-True ($failed -and $mail.UnRead -and [IO.Directory]::GetFiles($outputDir).Count -eq 1) 'Failed export left a file or lost unread state'
+        $attachment.Fail = $false
+        $mail.FailSave = $true
+        $failed = $false
+        try { [void](Invoke-OutlookRequest $app 'save-attachment' $options) } catch { $failed = $_.Exception.Message -like '*UNREAD_STATE_UNVERIFIED*' }
+        Assert-True ($failed -and [IO.Directory]::GetFiles($outputDir).Count -eq 1) 'Unread verification failure published an attachment'
+    } finally { [IO.Directory]::Delete($outputDir, $true) }
 }
 
 Write-Host ("All $script:passed Outlook cases passed using synthetic data.")

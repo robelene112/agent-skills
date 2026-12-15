@@ -163,6 +163,27 @@ for line in sys.stdin:
         self.assertFalse(data['ok'])
         self.assertFalse(data['unread_state_verified'])
 
+    def test_attachment_save_converts_wsl_destination_and_returns_local_path(self):
+        windows_dir = r'C:\Users\Fixture\Price lists'
+        name = 'price list é.xlsx'
+        payload = {'ok': True, 'attachment': {'saved_name': name, 'path': windows_dir + '\\' + name}}
+        result = subprocess.CompletedProcess([], 0, json.dumps(payload).encode(), b'')
+        translated = subprocess.CompletedProcess([], 0, windows_dir + '\r\n', '')
+        with tempfile.TemporaryDirectory() as output_dir:
+            local = Path(output_dir).resolve()
+            with patch.object(HELPER, 'os', SimpleNamespace(name='posix')), \
+                    patch.object(sys, 'argv', ['outlook-local.py', 'save-attachment', '--entry-id', 'mail',
+                                              '--store-id', 'store', '--index', '2', '--output-dir', output_dir]), \
+                    patch.object(HELPER, 'invocation', return_value=['fake']) as build, \
+                    patch.object(HELPER.subprocess, 'run', side_effect=[translated, result]) as run, \
+                    redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(HELPER.main(), 0)
+            self.assertEqual(run.call_args_list[0].args[0], ['wslpath', '-w', str(local)])
+            self.assertEqual(build.call_args.args[0], 'save-attachment')
+            self.assertEqual(build.call_args.args[1]['output_dir'], windows_dir)
+            self.assertEqual(build.call_args.args[1]['index'], 2)
+            self.assertEqual(json.loads(output.getvalue())['attachment']['path'], str(local / name))
+
     def test_policy_failure_is_reported_without_retry(self):
         result = subprocess.CompletedProcess([], 1, b'', b'Script execution is disabled.')
         code, data, run = self.invoke(['probe'], result=result)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Invoke classic Outlook on demand without shell evaluation or mailbox files."""
+"""Read classic Outlook mail and export selected attachments on demand."""
 
 import argparse
 import base64
@@ -14,6 +14,9 @@ import sys
 import threading
 import time
 from collections import deque
+
+
+ATTACHMENT_ACTIONS = ('list-attachments', 'save-attachment')
 
 
 def stage_windows_script(powershell, source, digest):
@@ -96,8 +99,34 @@ def invocation(action, options):
             '-Action', action, '-QueryBase64', encoded]
 
 
+def prepare_attachment_output(options):
+    """Pass an explicit existing destination to PowerShell, retaining its local path."""
+    directory = options.get('output_dir')
+    if not isinstance(directory, str) or not directory.strip():
+        raise ValueError('output_dir must name an existing directory.')
+    local = Path(directory).expanduser().resolve(strict=True)
+    if not local.is_dir():
+        raise ValueError('output_dir must name an existing directory.')
+    windows_path = str(local)
+    if os.name != 'nt':
+        windows_path = subprocess.run(
+            ['wslpath', '-w', windows_path], check=True, capture_output=True, text=True, timeout=5,
+        ).stdout.rstrip('\r\n')
+    options['output_dir'] = windows_path
+    return local
+
+
+def use_local_attachment_path(data, directory):
+    if directory is not None and data['ok']:
+        attachment = data.get('attachment')
+        name = attachment.get('saved_name') if isinstance(attachment, dict) else None
+        if not isinstance(name, str) or name in ('', '.', '..') or Path(name).name != name:
+            raise RuntimeError('Outlook did not return a valid saved attachment name.')
+        attachment['path'] = str(directory / name)
+
+
 def session(timeout):
-    """Relay JSON lines to one foreground helper; retain mail only in its memory."""
+    """Relay JSON lines to one foreground helper with an in-memory mail cache."""
     started = time.monotonic()
     process = subprocess.Popen(invocation('session', {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, text=True, encoding='utf-8', bufsize=1)
@@ -144,8 +173,8 @@ def session(timeout):
         for line in sys.stdin:
             try:
                 request = json.loads(line)
-                if not isinstance(request, dict) or request.get('action') not in ('probe', 'search', 'read', 'refresh', 'close'):
-                    raise ValueError('Expected action probe, search, read, refresh or close.')
+                if not isinstance(request, dict) or request.get('action') not in ('probe', 'search', 'read', *ATTACHMENT_ACTIONS, 'refresh', 'close'):
+                    raise ValueError('Expected action probe, search, read, list-attachments, save-attachment, refresh or close.')
                 if set(request) - {'action', 'options', 'timeout'}:
                     raise ValueError('Unexpected request fields.')
                 seconds = request.pop('timeout', timeout)
@@ -155,13 +184,15 @@ def session(timeout):
                 if not isinstance(options, dict):
                     raise ValueError('options must be an object.')
                 options['budget_seconds'] = min(120, seconds - 5)
-            except (ValueError, TypeError) as exc:
+                directory = prepare_attachment_output(options) if request['action'] == 'save-attachment' else None
+            except (ValueError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
                 print(json.dumps({'ok': False, 'error': str(exc)}), flush=True)
                 continue
             # Escaped JSON keeps Unicode data intact across console code pages.
             process.stdin.write(json.dumps(request, ensure_ascii=True) + '\n')
             process.stdin.flush()
             data = receive(seconds)
+            use_local_attachment_path(data, directory)
             print(json.dumps(data, ensure_ascii=False), flush=True)
             if not data['ok'] or request['action'] == 'close':
                 return 0 if data['ok'] else 2
@@ -185,7 +216,7 @@ def session(timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
-    for action in ('probe', 'search', 'read', 'session'):
+    for action in ('probe', 'search', 'read', *ATTACHMENT_ACTIONS, 'session'):
         command = commands.add_parser(action)
         command.add_argument('--timeout', type=int, default=40, help='Client timeout in seconds (5-180).')
         if action in ('probe', 'search'):
@@ -200,11 +231,15 @@ def main():
             command.add_argument('--max-candidates', type=int, default=2000)
             command.add_argument('--limit', type=int, default=50)
             command.add_argument('--offset', type=int, default=0)
-        if action == 'read':
+        if action in ('read', *ATTACHMENT_ACTIONS):
             command.add_argument('--entry-id', required=True)
             command.add_argument('--store-id', required=True)
+        if action == 'read':
             command.add_argument('--body-chars', type=int, default=8000, help='0 returns the full body.')
             command.add_argument('--html', action='store_true')
+        if action == 'save-attachment':
+            command.add_argument('--index', type=int, required=True, help='One-based index from list-attachments.')
+            command.add_argument('--output-dir', required=True, help='Existing directory for the saved file.')
     args = vars(parser.parse_args())
     action, timeout = args.pop('action'), args.pop('timeout')
     if not 5 <= timeout <= 180:
@@ -214,6 +249,7 @@ def main():
     try:
         if action == 'session':
             return session(timeout)
+        directory = prepare_attachment_output(options) if action == 'save-attachment' else None
         result = subprocess.run(invocation(action, options), capture_output=True, timeout=timeout)
         try:
             output = result.stdout.decode('utf-8-sig').strip()
@@ -223,6 +259,7 @@ def main():
         except (ValueError, UnicodeError):
             detail = result.stderr.decode('utf-8-sig', errors='replace').strip()
             raise RuntimeError('PowerShell did not return JSON. Check script execution policy and the active Outlook session. ' + detail)
+        use_local_attachment_path(data, directory)
         print(json.dumps(data, ensure_ascii=False))
         return result.returncode or (0 if data.get('ok') else 2)
     except subprocess.TimeoutExpired:

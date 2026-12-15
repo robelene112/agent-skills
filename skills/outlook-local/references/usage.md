@@ -173,7 +173,7 @@ it is a write and can update modification metadata. Failure stops the operation.
 Previously unsaved items are not saved to repair the flag, because doing so could
 persist unrelated user edits; the operation reports failed verification instead.
 
-The wrapper prints JSON to stdout only and writes no mail files. Exit code 2
+The wrapper prints JSON to stdout. Only `save-attachment` exports a file. Exit code 2
 means failure. Cooperative limits can return useful partial results with `ok`
 true, so `ok` alone never establishes completeness. One-shot pagination reruns the
 query and can shift if mail changes. Session pagination retains results, but live
@@ -196,6 +196,37 @@ separate. `body_reads` counts actual Body/HTMLBody property fetches,
 continuation chunks. These measure helper work, not Outlook's internal indexing
 or server synchronization. Hard process timeouts still stop the helper, lose its
 session state and leave unread verification incomplete.
+
+### Attachments
+
+Find the message with `search`, then list the attachments by message identity.
+Save the selected index from that list. Choose an existing output directory
+outside customer Git working trees that Windows can write to, such as a directory
+under `/mnt/c/` on WSL. For temporary processing, use a task-specific temporary
+directory and remove it when finished.
+
+```bash
+python3 outlook-local.py list-attachments --store-id STORE_ID --entry-id ENTRY_ID
+python3 outlook-local.py save-attachment --store-id STORE_ID --entry-id ENTRY_ID \
+  --index 2 --output-dir "$output_dir"
+```
+
+In an active helper session, use the message's `ref`.
+
+```json
+{"action":"list-attachments","options":{"ref":"REF_FROM_MESSAGE"}}
+{"action":"save-attachment","options":{"ref":"REF_FROM_MESSAGE","index":2,"output_dir":"/mnt/c/path/to/output"}}
+```
+
+The list includes Outlook's one-based indices and original filenames. Match the
+filename before selecting an index. Saving writes one local file without opening
+it. The wrapper accepts paths in the current environment and returns the saved
+file's local path in `attachment.path`. The output includes the original name and
+the saved name. Unsafe filename characters are replaced and existing files
+are protected from overwrites. For a collision, choose a separate directory.
+Check the unread-state fields as for mail reads. Failed exports clean up
+temporary files when the helper can finish. After a hard timeout, inspect the
+output directory before retrying.
 
 ### First laptop comparison after the performance update
 
@@ -254,8 +285,10 @@ checks, when relevant to real use:
   those conditions naturally occur or a controlled test is agreed. Do not close
   the user's Outlook, disable protections or manufacture message mutations.
 
-Historical server-mail completeness, concurrent changes, forced interruption,
-attachments and calendar access remain unverified or outside this version.
+Historical server-mail completeness, concurrent changes and forced interruption
+remain unverified. Attachment listing and export have synthetic test coverage.
+Live Outlook attachment access still needs verification on the laptop.
+Calendar access is outside this version.
 
 The first installed laptop probe was blocked by the default `Restricted` policy.
 After David enabled CurrentUser `RemoteSigned`, the WSL network path was still
@@ -274,6 +307,7 @@ marker. The installed helper's later laptop acceptance is recorded above.
 - [Date filters and UTC](https://learn.microsoft.com/en-us/office/vba/outlook/how-to/search-and-filter/filtering-items-using-a-date-time-comparison)
 - [EntryID and StoreID](https://learn.microsoft.com/en-us/office/vba/outlook/how-to/items-folders-and-stores/working-with-entryids-and-storeids)
 - [Unread property](https://learn.microsoft.com/en-us/office/vba/api/outlook.mailitem.unread)
+- [Attachment SaveAsFile method](https://learn.microsoft.com/en-us/office/vba/api/outlook.attachment.saveasfile)
 - [Save method](https://learn.microsoft.com/en-us/office/vba/api/outlook.mailitem.save)
 - [WSL interoperability](https://learn.microsoft.com/en-us/windows/wsl/filesystems)
 - [PowerShell policies and UNC paths](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies?view=powershell-5.1)

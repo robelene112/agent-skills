@@ -47,22 +47,23 @@ continuations before refreshing at a later check, and close the helper when
 mail work ends. The usage reference includes a first-use comparison with the
 reference scanner; the new native-filter performance is not yet live-measured.
 
-This permission applies to reading and the existing unread repair only. There is
-no periodic work outside an active agent session. The general recent-mail cursor
-does not impose a recent-date cutoff on project context.
+This permission covers reading, exporting needed attachments through the helper,
+and the existing unread repair. There is no periodic work outside an active
+agent session. The general recent-mail cursor does not impose a recent-date
+cutoff on project context.
 
 Keep this Windows/WSL capability off the VPS skill installation. The VPS can
 maintain its source, but cannot use the local Windows Outlook session through
 this helper. There is no remote bridge, scheduled export or daemon.
 
 Defaults are all attached mailboxes and accessible mail folders, including
-Deleted Items and Junk. Read/search only, with the user's authorized exception
-to restore a message that was unread before the helper read it. Do not assume
-an online profile is a fully synchronized historical mailbox.
+Deleted Items and Junk. The helper reads mail, searches and exports selected
+attachments. Its only mailbox write is restoring the unread flag when needed.
+Do not assume an online profile is a fully synchronized historical mailbox.
 
 ## Block programmatic sending
 
-The helper exposes only mailbox discovery, search and reading. A Windows
+The helper exposes mailbox discovery, search, reading and attachment export. A Windows
 process running as David can still automate Outlook outside the helper if
 Windows and Outlook permit it. Use Outlook's own policy to block that path.
 Apply it through the authorized Windows or Microsoft 365 administrator on

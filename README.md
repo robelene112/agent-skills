@@ -184,10 +184,11 @@ contactpersonen, ook gelezen, verzonden en oudere berichten. Zoeken op
 `--participant` neemt zowel afzender als ontvangers mee. Een lokale controlecursor
 voorkomt onnodig herhalen van de algemene mailcheck. Voor projectcontext blijft
 de volledige relevante mailgeschiedenis leidend.
-Dit stelt geen timer of achtergrondtaak in. De helper leest en zoekt, controleert de
-ongelezenstatus en herstelt die alleen wanneer een oorspronkelijk ongelezen
-bericht tijdens het lezen toch als gelezen is gemarkeerd. Gewone leesacties
-slaan niets op. De VPS-installatie krijgt deze lokale Windows-capaciteit niet.
+Dit stelt geen timer of achtergrondtaak in. De helper leest en zoekt en kan
+geselecteerde bijlagen [als bestand opslaan](skills/outlook-local/references/usage.md#attachments).
+De helper herstelt de ongelezenstatus alleen wanneer een oorspronkelijk
+ongelezen bericht tijdens het lezen als gelezen is gemarkeerd. De
+VPS-installatie krijgt deze lokale Windows-capaciteit niet.
 
 GitHub haalt de Matt Pocock-updates automatisch op. Agents gebruiken bij
 sessiestart het setup/update-script volgens `proactive-updates`, zodat naast

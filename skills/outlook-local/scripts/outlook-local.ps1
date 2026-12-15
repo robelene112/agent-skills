@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('probe', 'search', 'read', 'session')][string]$Action = 'probe',
+    [ValidateSet('probe', 'search', 'read', 'list-attachments', 'save-attachment', 'session')][string]$Action = 'probe',
     [string]$QueryBase64 = ''
 )
 
@@ -19,6 +19,27 @@ function Get-OutlookUnread($Item) {
     $state = Get-OutlookValue $Item 'UnRead'
     if ($state -isnot [bool]) { throw 'The unread status could not be determined.' }
     return $state
+}
+
+function Restore-OutlookUnread($Item, [bool]$Before, [bool]$WasSaved, $Context) {
+    try {
+        $after = Get-OutlookUnread $Item
+        $restored = $false
+        if ($Before -and -not $after) {
+            # The sole permitted mailbox write.
+            $Item.PSObject.Properties['UnRead'].set_Value($true)
+            if (-not $WasSaved) { throw 'Cannot save an unread repair on a previously unsaved item without persisting other edits.' }
+            $Item.Save()
+            $after = Get-OutlookUnread $Item
+            if (-not $after) { throw 'The unread flag was not restored.' }
+            $restored = $true
+            $Context.restored++
+        }
+        return @{unread_before = $Before; unread_after = $after; unread_restored = $restored}
+    } catch {
+        $Context.read_state_failed = $true
+        throw ('UNREAD_STATE_UNVERIFIED: ' + $_.Exception.Message)
+    }
 }
 
 function Get-OutlookSendPolicy([string]$Version) {
@@ -275,7 +296,6 @@ function Get-OutlookMail($Item, [string]$StoreId, [string]$Path, $Options, $Cont
     $beforeUnread = Get-OutlookUnread $Item
     $wasSaved = [bool](Get-OutlookValue $Item 'Saved')
     $result = $null
-    $restored = $false
     try {
         $subject = [string](Get-OutlookValue $Item 'Subject')
         $receivedValue = Get-OutlookValue $Item 'ReceivedTime'
@@ -359,26 +379,58 @@ function Get-OutlookMail($Item, [string]$StoreId, [string]$Path, $Options, $Cont
             }
         }
     } finally {
-        try {
-            # The sole permitted write: repair a formerly unread message after our read.
-            if ($beforeUnread -and -not (Get-OutlookUnread $Item)) {
-                $Item.PSObject.Properties['UnRead'].set_Value($true)
-                if (-not $wasSaved) { throw 'Cannot save an unread repair on a previously unsaved item without persisting other edits.' }
-                $Item.Save()
-                if (-not (Get-OutlookUnread $Item)) { throw 'The unread flag was not restored.' }
-                $restored = $true
-                $Context.restored++
-            }
-            if ($null -ne $result) {
-                $result.unread_after = Get-OutlookUnread $Item
-                $result.unread_restored = $restored
-            }
-        } catch {
-            $Context.read_state_failed = $true
-            throw ('UNREAD_STATE_UNVERIFIED: ' + $_.Exception.Message)
+        $unread = Restore-OutlookUnread $Item $beforeUnread $wasSaved $Context
+        if ($null -ne $result) {
+            $result.unread_after = $unread.unread_after
+            $result.unread_restored = $unread.unread_restored
         }
     }
     return $result
+}
+
+function Invoke-OutlookAttachments($Item, [string]$Operation, $Options, $Context) {
+    if ([int](Get-OutlookValue $Item 'Class') -ne 43) { throw 'The requested item is not a MailItem' }
+    $beforeUnread = Get-OutlookUnread $Item
+    $wasSaved = [bool](Get-OutlookValue $Item 'Saved')
+    $temporary = $null
+    $result = @{ok = $true; action = $Operation}
+    try {
+        try {
+            $attachments = Get-OutlookValue $Item 'Attachments'
+            $count = [int](Get-OutlookValue $attachments 'Count')
+            if ($Operation -eq 'list-attachments') {
+                $result.attachments = @(for ($i = 1; $i -le $count; $i++) {
+                    @{index = $i; filename = [string](Get-OutlookValue ($attachments.Item($i)) 'FileName')}
+                })
+            } else {
+                $index = Get-NumberOption $Options 'index' 0 1 ([int]::MaxValue)
+                if ($index -lt 1 -or $index -gt $count) { throw 'Select an attachment index from list-attachments.' }
+                $outputDir = Get-TextOption $Options 'output_dir'
+                if (-not [IO.Path]::IsPathRooted($outputDir) -or -not [IO.Directory]::Exists($outputDir)) {
+                    throw 'output_dir must be an existing absolute directory.'
+                }
+                $attachment = $attachments.Item($index)
+                $filename = [string](Get-OutlookValue $attachment 'FileName')
+                # The sender controls the filename. Make it a single filesystem component.
+                $name = ($filename -replace '[<>:"/\\|?*\x00-\x1f]', '_').TrimEnd(' ', '.')
+                if (-not $name) { $name = 'attachment' }
+                if ($name -match '^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9\u00b9\u00b2\u00b3]|LPT[1-9\u00b9\u00b2\u00b3]) *(?:\.|$)') { $name = '_' + $name }
+                $target = [IO.Path]::Combine($outputDir, $name)
+                if ([IO.File]::Exists($target) -or [IO.Directory]::Exists($target)) { throw 'The attachment destination already exists. Choose another directory.' }
+                $temporary = [IO.Path]::Combine($outputDir, '.outlook-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+                [void]$attachment.SaveAsFile($temporary)
+                $result.attachment = @{index = $index; filename = $filename; saved_name = $name; path = $target}
+            }
+        } finally {
+            $unread = Restore-OutlookUnread $Item $beforeUnread $wasSaved $Context
+            foreach ($key in $unread.Keys) { $result[$key] = $unread[$key] }
+        }
+        # Publish only after Outlook access and unread verification both succeed.
+        if ($null -ne $temporary) { [IO.File]::Move($temporary, $target) }
+        return $result
+    } finally {
+        if ($null -ne $temporary -and [IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+    }
 }
 
 function Open-OutlookIterator($Node, $Options, $Context, $Job) {
@@ -407,7 +459,10 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
     $allowed = @('max_folders', 'budget_seconds', 'store_id', 'folder_contains')
     if ($Operation -eq 'search') { $allowed += @('subject', 'sender', 'participant', 'body', 'terms', 'contacts', 'engine', 'continuation', 'received_after', 'received_before', 'max_candidates', 'limit', 'offset', 'unread_only') }
     if ($Operation -eq 'read') { $allowed += @('entry_id', 'ref', 'body_chars', 'html') }
-    if ($Operation -notin @('probe', 'search', 'read')) { throw 'Unknown operation' }
+    $attachmentOperation = $Operation -in @('list-attachments', 'save-attachment')
+    if ($attachmentOperation) { $allowed = @('budget_seconds', 'store_id', 'entry_id', 'ref') }
+    if ($Operation -eq 'save-attachment') { $allowed += @('index', 'output_dir') }
+    if (-not $attachmentOperation -and $Operation -notin @('probe', 'search', 'read')) { throw 'Unknown operation' }
     foreach ($key in $Options.Keys) { if ($key -notin $allowed) { throw "Unknown option: $key" } }
     if ($Options.ContainsKey('html') -and $Options.html -isnot [bool]) { throw 'html must be boolean' }
     if ($Options.ContainsKey('unread_only') -and $Options.unread_only -isnot [bool]) { throw 'unread_only must be boolean' }
@@ -442,18 +497,19 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
         }
         $Runtime.identity = $identity
     }
-    if ($Operation -eq 'read') {
+    if ($Operation -eq 'read' -or $attachmentOperation) {
         $ref = Get-TextOption $Options 'ref'
         if ($ref) {
-            if ($null -eq $Runtime -or -not $Runtime.refs.ContainsKey($ref)) { throw 'Unknown ref; read it in the session that returned it.' }
+            if ($null -eq $Runtime -or -not $Runtime.refs.ContainsKey($ref)) { throw 'Unknown ref; use it in the session that returned it.' }
             if ($Options.ContainsKey('entry_id') -or $Options.ContainsKey('store_id')) { throw 'Use ref or the two Outlook IDs, not both.' }
             $Options = $Options.Clone()
             $Options.entry_id = $Runtime.refs[$ref].entry_id; $Options.store_id = $Runtime.refs[$ref].store_id
         }
         $entry = Get-TextOption $Options 'entry_id'
         $store = Get-TextOption $Options 'store_id'
-        if (-not $entry -or -not $store) { throw 'read requires entry_id and store_id' }
+        if (-not $entry -or -not $store) { throw "$Operation requires entry_id and store_id" }
         $item = $session.GetItemFromID($entry, $store)
+        if ($attachmentOperation) { return Invoke-OutlookAttachments $item $Operation $Options $context }
         $parent = Get-OutlookValue $item 'Parent'
         $message = Get-OutlookMail $item $store ([string](Get-OutlookValue $parent 'FolderPath')) $Options $context $true
         if ($null -eq $message) { throw 'The requested item is not a MailItem' }
