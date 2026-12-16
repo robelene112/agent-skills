@@ -247,6 +247,31 @@ class SetupTests(unittest.TestCase):
                 with setup.locked(self.state.parent):
                     self.fail('Second setup acquired the lock')
 
+    def test_research_skills_coexist_after_upgrade_on_all_profiles(self):
+        source = Path(__file__).resolve().parents[1]
+        # Simulate the last installed set on a machine with both agents.
+        with patch.object(setup, 'PERSONAL', tuple(n for n in setup.PERSONAL if n != 'onderzoek')):
+            with redirect_stdout(io.StringIO()):
+                setup.apply(source, self.home, self.state, {}, 'linux', True)
+        roots = (self.home / '.agents/skills', self.home / '.claude/skills')
+        for root in roots:
+            self.assertFalse((root / 'onderzoek').exists())
+        for profile in ('linux', 'wsl', 'vps'):
+            with self.subTest(profile=profile), redirect_stdout(io.StringIO()):
+                previous = json.loads(self.state.read_text())
+                setup.apply(source, self.home, self.state, previous, profile, True)
+                for root in roots:
+                    self.assertEqual((root / 'research').resolve(),
+                                     source / 'vendor/matt-pocock/skills/research')
+                    self.assertEqual((root / 'onderzoek').resolve(), source / 'skills/onderzoek')
+                    self.assertTrue((root / 'onderzoek/SKILL.md').is_file())
+                docs = (self.home / '.codex/AGENTS.md', self.home / '.claude/CLAUDE.md')
+                for doc in docs:
+                    self.assertEqual(doc.read_text().count('~/.agents/skills/onderzoek/SKILL.md'), 1)
+                before = {p: p.stat().st_mtime_ns for p in (*docs, self.state)}
+                setup.apply(source, self.home, self.state, json.loads(self.state.read_text()), profile, True)
+                self.assertEqual(before, {p: p.stat().st_mtime_ns for p in before})
+
     def test_cli_installs_real_snapshot_and_second_run_changes_nothing(self):
         # Exercise argument parsing, profile persistence and the public snapshot,
         # without touching the caller's home or reaching a network service.

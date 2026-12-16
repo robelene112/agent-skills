@@ -11,6 +11,7 @@ kopie van Matt Pococks volledige stabiele skillset:
 | Globale communicatieregels | [global-communication](skills/global-communication/SKILL.md) | Geen em dashes; vragen in de chat; tijdens een grill één vraag per keer |
 | Mailconcepten | [email-drafting](skills/email-drafting/SKILL.md) | Nederlandse en Engelse concepten in Davids stijl, uitsluitend in de chat. David verstuurt zelf |
 | Instructies volgen | [$stappen](skills/stappen/SKILL.md) | Korte, genummerde instructies met één actie per stap |
+| Onderzoek | [$onderzoek](skills/onderzoek/SKILL.md) | Diepgang naar behoefte, actief tegenbewijs zoeken en doorslaggevende bronnen controleren |
 | Urenstaat | [$urenstaat](skills/urenstaat/SKILL.md) | Korte boekingsomschrijving per werkdag, indien nodig per taak |
 | Bestanden en werkaantekeningen | [workspace-hygiene](skills/workspace-hygiene/SKILL.md) | Davids notities zijn alleen-lezen. Agentnotities staan buiten klantrepositories. |
 | Tracker voor ontwikkeling | [github-issues](skills/github-issues/SKILL.md) | Nieuwe tickets en trackerspecificaties zijn GitHub Issues |
@@ -27,6 +28,14 @@ Begin een bericht met `direct:` om één vraag zonder de gebruikelijke opstart a
 te handelen. Typ bijvoorbeeld `direct: kun je test bereiken via MCP?`. De agent
 doet alleen wat voor die vraag nodig is. Bij je volgende bericht gelden de
 normale startregels weer, tenzij je opnieuw `direct:` gebruikt.
+
+Een eenvoudig feit controleert de agent rechtstreeks. Bij een inhoudelijke
+onderzoeksvraag, een betwiste bewering of een beslissing die van onzeker
+bewijs afhangt, gebruikt de agent `onderzoek`. Dit geldt ook tijdens andere
+taken. De agent kan grondig zoeken en toch in enkele zinnen antwoorden.
+Matt Pococks `research` blijft beschikbaar voor expliciete aanroepen door
+David of een bestaande workflow. De werkruimteafspraken blijven gelden.
+Toets wijzigingen met de [praktijkvragen](skills/onderzoek/evaluations/praktijkvragen.md).
 
 `dev-loop` is op verzoek verwijderd, inclusief de globale, lokale Odoo- en oude
 laptopvarianten op de VPS. Ontwikkeling gebruikt Matt Pococks skills rechtstreeks

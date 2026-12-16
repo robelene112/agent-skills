@@ -14,6 +14,13 @@ At the start of every task, read and apply
 `~/.agents/skills/workspace-hygiene/SKILL.md`. These communication and workspace
 preferences apply across machines and task domains.
 
+Check a simple fact directly against the applicable source. For substantive
+research, contested claims or decisions that depend on uncertain evidence,
+read `~/.agents/skills/onderzoek/SKILL.md`, even when research is part of
+another task. Use Matt Pocock's `research` instead only when David or the
+active workflow explicitly requests it. Respect the workspace rules in
+either case.
+
 Provide email drafts only in chat. David sends them himself. Never send,
 reply to, forward or schedule email on his behalf, even if a task asks to send
 it. Keep drafts out of mail apps and mailboxes. When asked to coordinate with
