@@ -5,6 +5,11 @@ description: Onderzoek een vraag, vergelijk alternatieven of toets een betwiste 
 
 # Onderzoek
 
+**Onderzoekskwaliteit heeft altijd voorrang op tokenbesparing.** Besteed zoveel
+tijd en tokens als redelijkerwijs nodig is voor een betrouwbare conclusie.
+Vermijd overbodig werk, maar laat relevante deelvragen, broncontroles en
+onafhankelijke verificatie nooit achterwege uitsluitend om tokens te besparen.
+
 ## Kies de diepgang
 
 Bepaal welke vraag of beslissing het onderzoek dient. Wat zou het antwoord
