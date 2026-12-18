@@ -41,10 +41,11 @@ older correspondence. Use the [context workflow](../../skills/outlook-local/refe
 for search coverage, reuse and the local check cursor. Recipients as well as
 senders can be searched with `--participant`, so sent mail is included.
 For project work, prefer one foreground helper `session` with bundled `terms`
-and `contacts`, continuing with its returned token and reading through short
-message refs. It reuses folder discovery and versioned text in memory. Finish
+and `contacts` and enable `stream: true`. Read relevant message refs on every
+page while following the continuation token. The helper reuses folder discovery,
+a versioned contact index and message text in memory. Finish
 continuations before refreshing at a later check, and close the helper when
-mail work ends. The usage reference includes a first-use comparison with the
+mail work ends. The usage reference includes an optional speed test and comparison with the
 reference scanner; the new native-filter performance is not yet live-measured.
 
 This permission covers reading, exporting needed attachments through the helper,

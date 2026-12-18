@@ -95,7 +95,7 @@ function Get-TermsOption($Options, [string]$Name) {
 function New-OutlookRuntime {
     return @{
         folders = $null; stores = $null; discovered_at = $null; identity = ''
-        jobs = @{}; bodies = @{}; body_bytes = 0; refs = @{}
+        jobs = @{}; bodies = @{}; body_bytes = 0; refs = @{}; contacts = @{}
     }
 }
 
@@ -296,11 +296,8 @@ function Get-OutlookMail($Item, [string]$StoreId, [string]$Path, $Options, $Cont
     $beforeUnread = Get-OutlookUnread $Item
     $wasSaved = [bool](Get-OutlookValue $Item 'Saved')
     $result = $null
+    $issueCount = $Context.issues.Count
     try {
-        $subject = [string](Get-OutlookValue $Item 'Subject')
-        $receivedValue = Get-OutlookValue $Item 'ReceivedTime'
-        if ($receivedValue -isnot [datetime]) { throw 'ReceivedTime is unavailable' }
-        $received = $receivedValue.ToUniversalTime()
         $senderName = [string](Get-OutlookValue $Item 'SenderName')
         $senderEmail = [string](Get-OutlookValue $Item 'SenderEmailAddress')
         if ([string](Get-OutlookValue $Item 'SenderEmailType') -eq 'EX' -and $senderEmail -notmatch '@') {
@@ -318,50 +315,75 @@ function Get-OutlookMail($Item, [string]$StoreId, [string]$Path, $Options, $Cont
                 Add-OutlookIssue $Context 'sender_resolution_failed' $Path $_.Exception.Message
             }
         }
-        $isMatch = (Test-LiteralContains $subject (Get-TextOption $Options 'subject')) -and
-            ((Test-LiteralContains $senderName (Get-TextOption $Options 'sender')) -or
-             (Test-LiteralContains $senderEmail (Get-TextOption $Options 'sender')))
-        if ($Options.ContainsKey('unread_only') -and $Options.unread_only -and -not $beforeUnread) { $isMatch = $false }
-        if ($null -ne $Context.after -and $received -lt $Context.after) { $isMatch = $false }
-        if ($null -ne $Context.before -and $received -ge $Context.before) { $isMatch = $false }
-        $participant = Get-TextOption $Options 'participant'
-        $terms = @(Get-TermsOption $Options 'terms')
-        $contacts = @(Get-TermsOption $Options 'contacts')
         $recipients = @()
-        if ($IncludeBody -or ($isMatch -and ($participant -or $contacts.Count -gt 0))) {
+        if ($Context.contacts_only) {
+            # Most contact candidates are unrelated. Defer Subject and
+            # ReceivedTime and skip all text processing until a contact hits.
             $recipients = @(Get-OutlookRecipients $Item $Path $Context)
-        }
-        if ($isMatch -and $participant) {
-            $participantMatch = (Test-LiteralContains $senderName $participant) -or (Test-LiteralContains $senderEmail $participant)
-            foreach ($recipient in $recipients) {
-                if ((Test-LiteralContains $recipient.name $participant) -or (Test-LiteralContains $recipient.email $participant)) {
-                    $participantMatch = $true
-                    break
+            $fields = @($senderName; $senderEmail; foreach ($recipient in $recipients) {
+                $recipient.name
+                $recipient.email
+            })
+            if ($Context.index_key -and $Context.issues.Count -eq $issueCount -and $wasSaved) {
+                if ($Context.runtime.contacts.Count -ge 20000) { $Context.runtime.contacts.Clear() }
+                $Context.runtime.contacts[$Context.index_key] = @{
+                    version = $Context.change_key; fields = $fields
                 }
             }
-            $isMatch = $participantMatch
+            if (!(Test-IndexedContact $fields $Options.contacts)) { return $null }
         }
-        $body = ''
-        $bodyTerm = Get-TextOption $Options 'body'
-        $unionMatch = ($terms.Count + $contacts.Count -eq 0)
-        foreach ($term in $terms) {
-            if (Test-LiteralContains $subject $term) { $unionMatch = $true; break }
-        }
-        foreach ($contact in $contacts) {
-            if ((Test-LiteralContains $senderName $contact) -or (Test-LiteralContains $senderEmail $contact)) { $unionMatch = $true; break }
-            foreach ($recipient in $recipients) {
-                if ((Test-LiteralContains $recipient.name $contact) -or (Test-LiteralContains $recipient.email $contact)) { $unionMatch = $true; break }
+        $subject = [string](Get-OutlookValue $Item 'Subject')
+        $receivedValue = Get-OutlookValue $Item 'ReceivedTime'
+        if ($receivedValue -isnot [datetime]) { throw 'ReceivedTime is unavailable' }
+        $received = $receivedValue.ToUniversalTime()
+        $isMatch = $true
+        $participant = ''
+        $contacts = $Options.contacts
+        if (!$Context.contacts_only) {
+            $isMatch = (Test-LiteralContains $subject (Get-TextOption $Options 'subject')) -and
+                ((Test-LiteralContains $senderName (Get-TextOption $Options 'sender')) -or
+                 (Test-LiteralContains $senderEmail (Get-TextOption $Options 'sender')))
+            if ($Options.ContainsKey('unread_only') -and $Options.unread_only -and -not $beforeUnread) { $isMatch = $false }
+            if ($null -ne $Context.after -and $received -lt $Context.after) { $isMatch = $false }
+            if ($null -ne $Context.before -and $received -ge $Context.before) { $isMatch = $false }
+            $participant = Get-TextOption $Options 'participant'
+            $terms = @(Get-TermsOption $Options 'terms')
+            $contacts = @(Get-TermsOption $Options 'contacts')
+            if ($IncludeBody -or ($isMatch -and ($participant -or $contacts.Count -gt 0))) {
+                $recipients = @(Get-OutlookRecipients $Item $Path $Context)
             }
-            if ($unionMatch) { break }
-        }
-        if ($isMatch -and ($IncludeBody -or $bodyTerm -or (-not $unionMatch -and $terms.Count -gt 0))) {
-            $body = Get-OutlookText $Item $StoreId 'Body' $Context
-            if (-not (Test-LiteralContains $body $bodyTerm)) { $isMatch = $false }
+            if ($isMatch -and $participant) {
+                $participantMatch = (Test-LiteralContains $senderName $participant) -or (Test-LiteralContains $senderEmail $participant)
+                foreach ($recipient in $recipients) {
+                    if ((Test-LiteralContains $recipient.name $participant) -or (Test-LiteralContains $recipient.email $participant)) {
+                        $participantMatch = $true
+                        break
+                    }
+                }
+                $isMatch = $participantMatch
+            }
+            $body = ''
+            $bodyTerm = Get-TextOption $Options 'body'
+            $unionMatch = ($terms.Count + $contacts.Count -eq 0)
             foreach ($term in $terms) {
-                if (Test-LiteralContains $body $term) { $unionMatch = $true; break }
+                if (Test-LiteralContains $subject $term) { $unionMatch = $true; break }
             }
+            foreach ($contact in $contacts) {
+                if ((Test-LiteralContains $senderName $contact) -or (Test-LiteralContains $senderEmail $contact)) { $unionMatch = $true; break }
+                foreach ($recipient in $recipients) {
+                    if ((Test-LiteralContains $recipient.name $contact) -or (Test-LiteralContains $recipient.email $contact)) { $unionMatch = $true; break }
+                }
+                if ($unionMatch) { break }
+            }
+            if ($isMatch -and ($IncludeBody -or $bodyTerm -or (-not $unionMatch -and $terms.Count -gt 0))) {
+                $body = Get-OutlookText $Item $StoreId 'Body' $Context
+                if (-not (Test-LiteralContains $body $bodyTerm)) { $isMatch = $false }
+                foreach ($term in $terms) {
+                    if (Test-LiteralContains $body $term) { $unionMatch = $true; break }
+                }
+            }
+            $isMatch = $isMatch -and $unionMatch
         }
-        $isMatch = $isMatch -and $unionMatch
         if ($isMatch) {
             $result = [pscustomobject]@{
                 entry_id = [string](Get-OutlookValue $Item 'EntryID'); store_id = $StoreId; folder = $Path
@@ -452,8 +474,19 @@ function Open-OutlookIterator($Node, $Options, $Context, $Job) {
             $columns = Get-OutlookValue $table 'Columns'
             $columns.RemoveAll()
             [void]$columns.Add('EntryID')
+            $withKey = $false
+            if ($Context.runtime -and $Context.contacts_only) {
+                try {
+                    # PidTagChangeKey is optional. Without it inspect recipients live.
+                    [void]$columns.Add('http://schemas.microsoft.com/mapi/proptag/0x65E20102')
+                    $withKey = $true
+                } catch {
+                    $columns.RemoveAll()
+                    [void]$columns.Add('EntryID')
+                }
+            }
             $Job.table_folders++
-            return @{kind = 'table'; handle = $table}
+            return @{kind = 'table'; handle = $table; with_key = $withKey; rows = $null; pos = 0}
         } catch {
             # Unsupported provider/filter: a successful full scan is a valid fallback.
             [void]$Job.fallbacks.Add([pscustomobject]@{folder = $Node.path; reason = $_.Exception.Message})
@@ -467,9 +500,18 @@ function Open-OutlookIterator($Node, $Options, $Context, $Job) {
     return @{kind = 'scan'; handle = $items; current = $items.GetFirst()}
 }
 
+function Test-IndexedContact($Fields, $Contacts) {
+    foreach ($contact in $Contacts) {
+        foreach ($field in $Fields) {
+            if ($field -and $field.IndexOf($contact, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
+        }
+    }
+    return $false
+}
+
 function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Options, $Runtime = $null) {
     $allowed = @('max_folders', 'budget_seconds', 'store_id', 'folder_contains')
-    if ($Operation -eq 'search') { $allowed += @('subject', 'sender', 'participant', 'body', 'terms', 'contacts', 'engine', 'continuation', 'received_after', 'received_before', 'max_candidates', 'limit', 'offset', 'unread_only') }
+    if ($Operation -eq 'search') { $allowed += @('subject', 'sender', 'participant', 'body', 'terms', 'contacts', 'engine', 'stream', 'continuation', 'received_after', 'received_before', 'max_candidates', 'limit', 'offset', 'unread_only') }
     if ($Operation -eq 'read') { $allowed += @('entry_id', 'ref', 'body_chars', 'html') }
     $attachmentOperation = $Operation -in @('list-attachments', 'save-attachment')
     if ($attachmentOperation) { $allowed = @('budget_seconds', 'store_id', 'entry_id', 'ref') }
@@ -478,8 +520,11 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
     foreach ($key in $Options.Keys) { if ($key -notin $allowed) { throw "Unknown option: $key" } }
     if ($Options.ContainsKey('html') -and $Options.html -isnot [bool]) { throw 'html must be boolean' }
     if ($Options.ContainsKey('unread_only') -and $Options.unread_only -isnot [bool]) { throw 'unread_only must be boolean' }
-    [void]@(Get-TermsOption $Options 'terms')
-    [void]@(Get-TermsOption $Options 'contacts')
+    if ($Options.ContainsKey('stream') -and ($Options.stream -isnot [bool] -or $null -eq $Runtime)) {
+        throw 'stream requires a boolean in a helper session.'
+    }
+    $terms = @(Get-TermsOption $Options 'terms')
+    $contacts = @(Get-TermsOption $Options 'contacts')
     $context = @{
         issues = (New-Object 'System.Collections.Generic.List[object]')
         folders = (New-Object 'System.Collections.Generic.List[object]')
@@ -488,7 +533,7 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
         seconds = (Get-NumberOption $Options 'budget_seconds' 30 1 120)
         max_folders = (Get-NumberOption $Options 'max_folders' 2000 1 20000)
         after = (Get-UtcBoundary $Options 'received_after'); before = (Get-UtcBoundary $Options 'received_before')
-        runtime = $Runtime; body_reads = 0; cache_hits = 0
+        runtime = $Runtime; body_reads = 0; cache_hits = 0; index_skips = 0
     }
     $session = Get-OutlookValue $Application 'Session'
     $environment = [ordered]@{
@@ -589,7 +634,25 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
             $_.mail_folder -and (-not $storeFilter -or $_.store_id -eq $storeFilter) -and (Test-LiteralContains $_.path $folderFilter)
         })
         if ($nodes.Count -eq 0) { Add-OutlookIssue $context 'no_matching_folders' '' 'No accessible mail folders matched the requested scope.' }
+        # GetTable can filter text, but cannot safely rule out resolved SMTP
+        # recipients. Check the selective text hits first with the full union,
+        # then check only addresses on the remaining items.
+        $split = $engine -eq 'table' -and $terms.Count -and $contacts.Count -and
+            -not $Options.body -and !@($terms | Where-Object { $_ -match '[%_\[\]]' }).Count
+        $phase = 'single'
+        $filterOptions = $Options.Clone()
+        if ($split) {
+            $phase = 'terms'
+            $filterOptions.Remove('contacts')
+        } elseif ($contacts.Count -and !$terms.Count -and $engine -eq 'table') {
+            $phase = 'contacts'
+        }
+        $contactOnly = !$Options.body -and !$Options.subject -and !$Options.sender -and !$Options.participant -and
+            !$Options.unread_only -and !$context.after -and !$context.before
         $job = @{
+            contact_only = $contactOnly
+            split = $split; phase = $phase; filter_options = $filterOptions
+            stream = [bool]$Options.stream
             options = $Options.Clone(); engine = $engine; nodes = $nodes; folder_index = 0; iterator = $null
             seen = (New-Object 'System.Collections.Generic.HashSet[string]')
             matches = (New-Object 'System.Collections.Generic.List[object]'); ordered = $null
@@ -601,7 +664,24 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
     foreach ($issue in $job.issues) { [void]$context.issues.Add($issue) }
     $searchStart = $context.clock.Elapsed.TotalMilliseconds
     $scanned = 0
-    while ($job.folder_index -lt $job.nodes.Count) {
+    $context.contacts_only = $job.contact_only -and $job.phase -eq 'contacts'
+    while ($true) {
+        if ($job.folder_index -ge $job.nodes.Count) {
+            if ($job.phase -ne 'terms') { break }
+            $job.phase = 'contacts'
+            $context.contacts_only = $job.contact_only
+            $job.folder_index = 0
+            $job.options.Remove('terms')
+            $job.filter_options = $job.options
+            if ($job.stream -and $job.matches.Count -gt $job.offset) { break }
+            continue
+        }
+        if ($job.stream) {
+            # Yield progress between COM calls even when there are no hits yet.
+            $elapsed = $context.clock.Elapsed.TotalSeconds
+            $pending = $job.matches.Count - $job.offset
+            if ($elapsed -ge 10 -or $pending -ge $limit -or ($pending -gt 0 -and $elapsed -ge 2)) { break }
+        }
         if (-not (Test-OutlookBudget $context)) { break }
         if ($scanned -ge $maxCandidates) {
             Add-OutlookIssue $context 'candidate_limit' '' 'Candidate budget reached; continue in this session or narrow a one-shot query.'
@@ -610,19 +690,56 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
         $node = $job.nodes[$job.folder_index]
         try {
             if ($null -eq $job.iterator) {
-                $job.iterator = Open-OutlookIterator $node $job.options $context $job
-                $job.folders_searched++
+                $job.iterator = Open-OutlookIterator $node $job.filter_options $context $job
+                if (!$job.split -or $job.phase -eq 'contacts') { $job.folders_searched++ }
             }
             $iterator = $job.iterator
             $item = $null
             $entry = ''
+            $context.index_key = $null
+            $version = $null
             if ($iterator.kind -eq 'table') {
-                if ([bool](Get-OutlookValue $iterator.handle 'EndOfTable')) {
-                    $job.iterator = $null; $job.folder_index++; continue
+                # GetArray is indexed by column, then row. Keep the unconsumed
+                # portion on the iterator across limits and early pages.
+                if (!$iterator.single_row -and ($null -eq $iterator.rows -or $iterator.pos -ge $iterator.rows.GetLength(1))) {
+                    if ([bool](Get-OutlookValue $iterator.handle 'EndOfTable')) {
+                        $job.iterator = $null; $job.folder_index++; continue
+                    }
+                    try {
+                        $iterator.rows = $iterator.handle.GetArray(128)
+                        $iterator.pos = 0
+                        if ($iterator.rows.Rank -ne 2 -or $iterator.rows.GetLength(1) -eq 0 -or
+                            $iterator.rows.GetLength(0) -ne (1 + [int]$iterator.with_key) -or
+                            $iterator.rows.GetLowerBound(0) -ne 0 -or $iterator.rows.GetLowerBound(1) -ne 0) {
+                            throw 'Unexpected Outlook table batch.'
+                        }
+                    } catch {
+                        # A provider may have advanced before failing. Restart
+                        # this folder and deduplicate, never skip the batch.
+                        [void]$job.fallbacks.Add([pscustomobject]@{folder = $node.path; reason = $_.Exception.Message})
+                        $iterator.handle = $node.handle.GetTable((Get-OutlookFilter $job.filter_options $context.after $context.before $true), 0)
+                        $columns = Get-OutlookValue $iterator.handle 'Columns'
+                        $columns.RemoveAll()
+                        [void]$columns.Add('EntryID')
+                        $iterator.single_row = $true
+                    }
                 }
-                $row = $iterator.handle.GetNextRow()
-                $values = @($row.GetValues())
-                $entry = [string]$values[0]
+                if ($iterator.single_row) {
+                    if ([bool](Get-OutlookValue $iterator.handle 'EndOfTable')) {
+                        $job.iterator = $null; $job.folder_index++; continue
+                    }
+                    $row = $iterator.handle.GetNextRow()
+                    $entry = [string]@($row.GetValues())[0]
+                } else {
+                    $entry = [string]$iterator.rows[0, $iterator.pos]
+                    if ($iterator.with_key -and $iterator.rows.GetLength(0) -gt 1) {
+                        $keyBytes = $iterator.rows[1, $iterator.pos]
+                        if ($keyBytes -is [byte[]] -and $keyBytes.Length -ge 17 -and $keyBytes.Length -le 24) {
+                            $version = [Convert]::ToBase64String($keyBytes)
+                        }
+                    }
+                    $iterator.pos++
+                }
             } else {
                 $item = $iterator.current
                 if ($null -eq $item) { $job.iterator = $null; $job.folder_index++; continue }
@@ -631,7 +748,18 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
             $scanned++; $job.checked++
             try {
                 if (-not $entry) { throw 'Message has no stable EntryID' }
-                if ($job.seen.Add($node.store_id + ':' + $entry)) {
+                $identity = $node.store_id + ':' + $entry
+                if ($job.seen.Add($identity)) {
+                    if ($version) {
+                        $cached = $Runtime.contacts[$identity]
+                        if ($cached -and $cached.version -ceq $version -and
+                            !(Test-IndexedContact $cached.fields $job.options.contacts)) {
+                            $context.index_skips++
+                            continue
+                        }
+                        $context.index_key = $identity
+                        $context.change_key = $version
+                    }
                     if ($null -eq $item) { $item = $session.GetItemFromID($entry, $node.store_id) }
                     $message = Get-OutlookMail $item $node.store_id $node.path $job.options $context $false
                     if ($null -ne $message) { [void]$job.matches.Add($message) }
@@ -652,7 +780,15 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
     $base.messages = @()
     $base.next_offset = $null
     $base.continuation = $null
-    if ($finished -or $null -eq $Runtime) {
+    if ($job.stream) {
+        $base.offset = $job.offset
+        $end = [math]::Min($job.matches.Count, $job.offset + $limit)
+        $base.messages = @(while ($job.offset -lt $end) {
+            Format-OutlookMessage $job.matches[$job.offset] $Runtime
+            $job.offset++
+        })
+        if ($job.offset -lt $job.matches.Count) { $base.next_offset = $job.offset }
+    } elseif ($finished -or $null -eq $Runtime) {
         if ($null -eq $job.ordered) { $job.ordered = @($job.matches.ToArray() | Sort-Object @{Expression = 'received_utc'; Descending = $true}, store_id, entry_id) }
         $base.offset = $job.offset
         $base.messages = @($job.ordered | Select-Object -Skip $job.offset -First $limit | ForEach-Object { Format-OutlookMessage $_ $Runtime })
@@ -664,6 +800,10 @@ function Invoke-OutlookRequest($Application, [string]$Operation, [hashtable]$Opt
         else { $Runtime.jobs.Remove($token) }
     }
     $base.search_complete_in_outlook_data = ($finished -and $context.issues.Count -eq 0)
+    $base.contact_index_skips = $context.index_skips
+    $base.stream = $job.stream
+    $base.phase = $job.phase
+    $base.split_search = $job.split
     $base.folders_selected = $job.nodes.Count
     $base.folders_searched = $job.folders_searched
     $base.candidates_checked = $scanned

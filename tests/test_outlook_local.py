@@ -157,6 +157,47 @@ for line in sys.stdin:
         self.assertEqual(data[2]['error'], 'fixture policy failure')
         self.assertFalse(data[2]['unread_state_verified'])
 
+    def test_benchmark_resumes_both_passes_and_only_outputs_metrics(self):
+        child = """import json, sys
+print(json.dumps({'ok': True, 'ready': True}), flush=True)
+for line in sys.stdin:
+    request = json.loads(line)
+    if request['action'] == 'close': break
+    opts = request['options']
+    first = 'continuation' not in opts
+    assert (opts['stream'] and opts['contacts'] == ['private']) if first else opts['continuation'] == 'secret'
+    print(json.dumps({'ok': True, 'action': 'search', 'messages': [{'ref': 'secret', 'subject': 'sensitive'}] if first else [],
+           'continuation': 'secret' if first else None, 'body_reads': int(first), 'contact_index_skips': int(not first),
+           'search_complete_in_outlook_data': not first, 'issues': [], 'engine': {'fallbacks': []}}), flush=True)
+"""
+        with patch.object(HELPER, 'invocation', return_value=[sys.executable, '-u', '-c', child]), \
+                patch.object(sys, 'argv', ['outlook-local.py', 'benchmark', '--term', 'example', '--contact', 'private']), \
+                redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(HELPER.main(), 0)
+        self.assertNotRegex(output.getvalue(), 'private|sensitive|secret')
+        rows = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual([row['pass'] for row in rows if row['complete']], [1, 2])
+        self.assertEqual(rows[-1]['matches'], 1)
+        self.assertEqual(rows[-1]['body_reads'], 1)
+        self.assertEqual(rows[-1]['contact_index_skips'], 1)
+        self.assertIsNotNone(rows[-1]['first_hit_ms'])
+
+    def test_benchmark_fails_on_changed_results_or_partial_coverage(self):
+        for complete in (True, False):
+            def search(request, timeout):
+                return {'ok': True, 'messages': [{'ref': next(refs)}], 'continuation': None,
+                        'search_complete_in_outlook_data': complete, 'issues': [],
+                        'engine': {'fallbacks': []}}
+
+            refs = iter(('private-one', 'private-two'))
+            with redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(HELPER.benchmark_search(search, {'terms': ['example']}, 40, 0), 2)
+            self.assertNotIn('private', output.getvalue())
+            last = json.loads(output.getvalue().splitlines()[-1])
+            self.assertEqual(last['pass'], 2 if complete else 1)
+            if complete:
+                self.assertFalse(last['same_matches'])
+
     def test_timeout_never_claims_verified_unread_state(self):
         code, data, _ = self.invoke(['probe'], failure=subprocess.TimeoutExpired('fake', 40))
         self.assertEqual(code, 2)

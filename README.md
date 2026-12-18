@@ -195,7 +195,10 @@ lezen zij eerst vrijwel alle relevante correspondentie rond het project en de
 contactpersonen, ook gelezen, verzonden en oudere berichten. Zoeken op
 `--participant` neemt zowel afzender als ontvangers mee. Een lokale controlecursor
 voorkomt onnodig herhalen van de algemene mailcheck. Voor projectcontext blijft
-de volledige relevante mailgeschiedenis leidend.
+de volledige relevante mailgeschiedenis leidend. De helper kan de eerste
+treffers alvast tonen en bewaart de contactindex alleen tijdens de sessie.
+Met de [snelheidstest](skills/outlook-local/references/usage.md#optional-laptop-speed-test)
+vergelijk je twee zoekacties zonder mailinhoud in de uitvoer.
 Dit stelt geen timer of achtergrondtaak in. De helper leest en zoekt en kan
 geselecteerde bijlagen [als bestand opslaan](skills/outlook-local/references/usage.md#attachments).
 De helper herstelt de ongelezenstatus alleen wanneer een oorspronkelijk

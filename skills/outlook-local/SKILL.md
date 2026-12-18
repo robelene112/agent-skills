@@ -71,8 +71,11 @@ running it with `-File`; the WSL network path is unsuitable for some
 For project context, keep one foreground `session` helper open, send JSON-line
 requests as described in the usage reference, and close it when mail work ends.
 Probe through that session once. Bundle project aliases with `terms` and contact
-names/addresses with `contacts`: these form an OR-union. Reuse this one helper
-for searching and reading instead of concurrent overlapping Outlook scans.
+names/addresses with `contacts` and set `"stream":true` for project searches.
+The helper checks text and contacts separately and merges the matches. Process
+each page as it arrives, even during traversal. Keep one helper open for related
+queries and reads so its in-memory contact index can skip unchanged nonmatches.
+Do not start overlapping scans or wait for the last page to read earlier hits.
 Session results use short `ref` values for subsequent reads; one-shot results
 require `EntryID` **and** `StoreID`. For attachments, use `list-attachments`
 on the relevant message, then `save-attachment` for the index you need. See
@@ -98,7 +101,8 @@ inaccessible folders, unread repairs and text truncation. A zero-result partial
 search is not evidence that a message does not exist.
 
 In a helper session, follow `continuation` until it is null and inspect coverage
-and issues. This resumes traversal or pages retained results without rescanning.
+and issues. Early results are provisional and in discovery order. Use
+`received_utc` across all pages to identify the latest message.
 Session text stays in bounded process memory and is reused only with a matching
 modification timestamp; unread state is always checked live. Refresh the session
 at later task boundaries to discover new folders and clear old results. One-shot

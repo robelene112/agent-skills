@@ -15,6 +15,7 @@ using System.Text.RegularExpressions;
 
 public class FakeMail {
     public int Class = 43;
+    public byte[] ChangeKey = new byte[22];
     public string EntryID, Subject, SenderName = "Example sender", SenderEmailAddress = "sender@example.invalid";
     public string SenderEmailType = "SMTP", HTMLBody = "<p>example</p>";
     public DateTime ReceivedTime;
@@ -121,8 +122,9 @@ public class FakeFolders {
     public FakeFolder Item(int index) { return Values[index - 1]; }
 }
 public class FakeColumns {
-    public void RemoveAll() { }
-    public void Add(string name) { if (name != "EntryID") throw new Exception("Unexpected table column"); }
+    public bool WithKey;
+    public void RemoveAll() { WithKey = false; }
+    public void Add(string name) { if (name.EndsWith("0x65E20102")) WithKey = true; else if (name != "EntryID") throw new Exception("Unexpected table column"); }
 }
 public class FakeRow {
     private string id;
@@ -135,6 +137,18 @@ public class FakeTable {
     public FakeColumns Columns = new FakeColumns();
     public bool EndOfTable { get { return cursor >= values.Count; } }
     public FakeTable(List<FakeMail> messages) { values = messages; }
+    public bool FailArray;
+    public object[,] GetArray(int limit) {
+        if (FailArray) { cursor++; throw new Exception("Batch unavailable"); }
+        int count = Math.Min(limit, values.Count - cursor);
+        var rows = new object[Columns.WithKey ? 2 : 1, count];
+        for (int i = 0; i < count; i++) {
+            var mail = values[cursor++];
+            rows[0,i] = mail.EntryID;
+            if (Columns.WithKey) rows[1,i] = mail.ChangeKey;
+        }
+        return rows;
+    }
     public FakeRow GetNextRow() { return new FakeRow(values[cursor++].EntryID); }
 }
 public class FakeFolder {
@@ -142,7 +156,7 @@ public class FakeFolder {
     public int DefaultItemType = 0;
     public FakeFolders Folders = new FakeFolders();
     public FakeItems Items = new FakeItems();
-    public bool FailTable;
+    public bool FailTable, FailArray;
     public int TableCalls;
     public FakeFolder(string id, string store, string path) { EntryID = id; StoreID = store; FolderPath = path; }
     public void Add(FakeMail mail) { mail.Parent = this; Items.Messages.Add(mail); }
@@ -161,7 +175,7 @@ public class FakeFolder {
             });
             return filter.Contains(" OR ") ? checks.Any(value => value) : checks.All(value => value);
         }).ToList();
-        return new FakeTable(matches);
+        return new FakeTable(matches) { FailArray = this.FailArray };
     }
 }
 public class FakeStore {
@@ -506,7 +520,7 @@ Invoke-Case 'bundled terms and contacts form a union, retaining sent and wildcar
     $options = @{terms = @('first project', 'second project'); contacts = @('contact@example.invalid')}
     $result = Invoke-OutlookRequest $app 'search' $options
     Assert-True ($result.messages.Count -eq 3 -and $result.search_complete_in_outlook_data) 'Bundled query lost term or recipient matches'
-    Assert-True ($result.body_reads -eq 9) 'Each candidate body should be read at most once and contacts need no search body'
+    Assert-True ($result.body_reads -eq 2) 'Bundled search opened unrelated bodies'
     $result = Invoke-OutlookRequest $app 'search' @{terms = @('first project', 'second project')}
     Assert-True ($result.messages.Count -eq 2 -and $result.candidates_checked -eq 2) 'Term-only OR query was not pruned'
     $sent.Text = 'literal 100%_value'
@@ -514,6 +528,115 @@ Invoke-Case 'bundled terms and contacts form a union, retaining sent and wildcar
     Assert-True ($result.messages.Count -eq 1) 'Wildcard characters changed literal substring semantics'
     $result = Invoke-OutlookRequest $app 'search' @{terms = @('first project', 'second project'); subject = 'Inbox'}
     Assert-True ($result.messages.Count -eq 1) 'Existing subject constraint did not AND with the union'
+}
+
+Invoke-Case 'project search streams early, skips unrelated bodies and matches the scanner' {
+    $app = New-Fixture
+    $runtime = New-OutlookRuntime
+    $first = $app.Session.GetItemFromID('Inbox', 'synthetic-a')
+    $first.Text = 'Example Project'
+    $first.MarkReadOnBody = $true
+    $second = $app.Session.GetItemFromID('Project', 'synthetic-b')
+    $second.Recipients.Values.Add((New-Object FakeRecipient))
+    $second.MarkReadOnRecipients = $true
+    $both = $app.Session.GetItemFromID('nested-mail', 'synthetic-b')
+    $both.Subject = 'Example Project'
+    $both.Recipients.Values.Add((New-Object FakeRecipient))
+    $folder = $app.Session.Stores.Item(1).Root.Folders.Item(1)
+    for ($i = 0; $i -lt 300; $i++) {
+        $other = New-Object FakeMail
+        $other.EntryID = "unrelated-$i"
+        $other.Subject = 'unrelated'
+        $other.UnRead = $true
+        $other.ReceivedTime = [datetime]::UtcNow
+        $folder.Add($other)
+    }
+    $options = @{terms = @('Example Project'); contacts = @('contact@example.invalid'); stream = $true; limit = 1}
+    $page = Invoke-OutlookRequest $app 'search' $options $runtime
+    Assert-True ($page.messages.Count -eq 1 -and $page.continuation -and !$page.search_complete_in_outlook_data -and $page.candidates_checked -lt 10) 'No early result'
+    $read = Invoke-OutlookRequest $app 'read' @{ref = $page.messages[0].ref; body_chars = 0} $runtime
+    Assert-True ($read.message.body.text -eq 'Example Project' -and $first.UnRead) 'Early ref failed or unread was lost'
+    $refs = @()
+    $reads = 0
+    $repairs = 0
+    $calls = 0
+    while ($true) {
+        $calls++
+        Assert-True ($calls -lt 15 -and $page.messages.Count -le 1) 'No progress or page limit broken'
+        $reads += $page.body_reads
+        $repairs += $page.unread_restorations
+        foreach ($m in $page.messages) { $refs += $m.ref }
+        if (!$page.continuation) { break }
+        $page = Invoke-OutlookRequest $app 'search' @{continuation = $page.continuation; max_candidates = 75; limit = 1} $runtime
+    }
+    Assert-True ($page.search_complete_in_outlook_data -and $refs.Count -eq 3 -and $reads -eq 1 -and $other.BodyReads -eq 0) 'Unrelated bodies opened or lost matches'
+    Assert-True ($second.UnRead -and $repairs -eq 2) 'Repair across streams failed'
+    $scan = Invoke-OutlookRequest $app 'search' @{terms = $options.terms; contacts = $options.contacts; engine = 'scan'} (New-OutlookRuntime)
+    Assert-True ($scan.search_complete_in_outlook_data -and !(Compare-Object $refs $scan.messages.ref)) 'Stream and reference differ'
+}
+
+Invoke-Case 'contact index reuses unchanged nonmatches but checks changed messages and live matches' {
+    $app = New-Fixture
+    $runtime = New-OutlookRuntime
+    $options = @{contacts = @('contact@example.invalid')}
+    $mail = $app.Session.GetItemFromID('Project', 'synthetic-a')
+    $mail.Recipients.Values.Add((New-Object FakeRecipient))
+    $old = Invoke-OutlookRequest $app 'search' $options $runtime
+    $mail.UnRead = $false
+    $new = $app.Session.GetItemFromID('Inbox', 'synthetic-b')
+    $new.Recipients.Values.Add((New-Object FakeRecipient))
+    $new.ChangeKey[0] = 1
+    $result = Invoke-OutlookRequest $app 'search' $options $runtime
+    Assert-True ($old.messages.Count -eq 1 -and $result.messages.Count -eq 2 -and $result.contact_index_skips -eq 8) 'Changed message omitted or index unused'
+    Assert-True (@($result.messages | Where-Object { !$_.unread_before }).Count -eq 1) 'Stale unread status'
+    $new.ChangeKey = $null
+    $again = Invoke-OutlookRequest $app 'search' @{contacts = @('sender@example.invalid')} $runtime
+    Assert-True ($again.messages.Count -eq 10 -and $again.contact_index_skips -eq 0) 'Different contact lost cached results'
+    $app.Session.CurrentProfileName = 'changed'
+    $cold = Invoke-OutlookRequest $app 'search' $options $runtime
+    Assert-True ($cold.contact_index_skips -eq 0) 'Profile change kept the index'
+}
+
+Invoke-Case 'split project fallback preserves literal characters and both contact and term matches' {
+    $app = New-Fixture
+    $folder = $app.Session.Stores.Item(1).Root.Folders.Item(1)
+    $folder.FailTable = $true
+    $mail = $folder.Items.Messages[0]
+    $mail.Text = 'literal 100%_project'
+    $contact = $app.Session.GetItemFromID('nested-mail', 'synthetic-b')
+    $contact.Recipients.Values.Add((New-Object FakeRecipient))
+    foreach ($term in @('project', '100%_')) {
+        $options = @{terms = @($term); contacts = @('contact@example.invalid')}
+        $result = Invoke-OutlookRequest $app 'search' $options (New-OutlookRuntime)
+        $options.engine = 'scan'
+        $reference = Invoke-OutlookRequest $app 'search' $options (New-OutlookRuntime)
+        Assert-True ($result.search_complete_in_outlook_data -and $result.engine.fallbacks.Count -gt 0 -and $result.messages.Count -eq $reference.messages.Count -and !(Compare-Object $result.messages.ref $reference.messages.ref)) 'Fallback lost messages'
+    }
+}
+
+Invoke-Case 'failed batch retrieval restarts safely after a partially consumed table' {
+    $app = New-Fixture
+    $folder = $app.Session.Stores.Item(1).Root.Folders.Item(1)
+    $folder.FailArray = $true
+    $result = Invoke-OutlookRequest $app 'search' @{terms = @('tracker'); contacts = @('none')} (New-OutlookRuntime)
+    Assert-True ($result.search_complete_in_outlook_data -and $result.messages.Count -eq 10 -and $result.engine.fallbacks.Count -eq 2) 'Failed batch skipped items or hid fallback'
+}
+
+Invoke-Case 'recipient errors and missing version never become negative cache hits' {
+    $app = New-Fixture
+    $runtime = New-OutlookRuntime
+    $options = @{contacts = @('contact@example.invalid')}
+    $mail = $app.Session.GetItemFromID('Inbox', 'synthetic-a')
+    $mail.Recipients.Fail = $true
+    $other = $app.Session.GetItemFromID('Project', 'synthetic-b')
+    $other.ChangeKey = $null
+    $first = Invoke-OutlookRequest $app 'search' $options $runtime
+    Assert-True (!$first.search_complete_in_outlook_data) 'Address lookup failure was hidden'
+    $mail.Recipients.Fail = $false
+    $mail.Recipients.Values.Add((New-Object FakeRecipient))
+    $other.Recipients.Values.Add((New-Object FakeRecipient))
+    $next = Invoke-OutlookRequest $app 'search' $options $runtime
+    Assert-True ($next.search_complete_in_outlook_data -and $next.messages.Count -eq 2 -and $next.contact_index_skips -eq 8) 'Unverified contact data was reused'
 }
 
 Invoke-Case 'provider rejection falls back explicitly without dropping results' {

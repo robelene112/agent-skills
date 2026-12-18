@@ -138,7 +138,46 @@ def use_local_attachment_path(data, directory):
         attachment['path'] = str(directory / name)
 
 
-def session(timeout):
+def benchmark_search(request, options, timeout, startup_ms):
+    """Report search counters only, first cold and then in the same session."""
+    previous = None
+    for attempt in (1, 2):
+        start = time.monotonic()
+        query = dict(options, stream=True, budget_seconds=min(120, max(1, timeout - 5)))
+        refs = set()
+        metrics = {'pass': attempt, 'startup_ms': startup_ms, 'first_hit_ms': None,
+                   'body_reads': 0, 'contact_index_skips': 0, 'unread_restorations': 0}
+        while True:
+            data = request({'action': 'search', 'options': query}, timeout)
+            if not data['ok']:
+                print(json.dumps({'pass': attempt, 'complete': False, 'error': 'search_failed',
+                                  'unread_state_verified': False}), flush=True)
+                return 2
+            elapsed = round((time.monotonic() - start) * 1000)
+            refs.update(msg['ref'] for msg in data['messages'])
+            if refs and metrics['first_hit_ms'] is None:
+                metrics['first_hit_ms'] = elapsed
+            for key in ('body_reads', 'contact_index_skips', 'unread_restorations'):
+                metrics[key] += data.get(key, 0)
+            token = data['continuation']
+            metrics.update(elapsed_ms=elapsed, matches=len(refs), phase=data.get('phase'),
+                           candidates=data.get('candidates_checked_total', 0),
+                           fallbacks=len(data['engine']['fallbacks']),
+                           issues=sorted({issue['code'] for issue in data['issues']}),
+                           complete=not token and data['search_complete_in_outlook_data'] and not data['issues'])
+            if not token and previous is not None:
+                metrics['same_matches'] = refs == previous
+            print(json.dumps(metrics), flush=True)
+            if not token:
+                if not metrics['complete'] or (previous is not None and refs != previous):
+                    return 2
+                previous = refs
+                break
+            query = {'continuation': token, 'budget_seconds': query['budget_seconds']}
+    return 0
+
+
+def session(timeout, benchmark=None):
     """Relay JSON lines to one foreground helper with an in-memory mail cache."""
     started = time.monotonic()
     process = subprocess.Popen(invocation('session', {}), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -174,6 +213,12 @@ def session(timeout):
             raise RuntimeError('Outlook session returned an invalid response.')
         return data
 
+    def exchange(request, seconds):
+        # Escaped JSON keeps Unicode data intact across console code pages.
+        process.stdin.write(json.dumps(request, ensure_ascii=True) + '\n')
+        process.stdin.flush()
+        return receive(seconds)
+
     try:
         ready = receive(timeout)
         if not ready.get('ok'):
@@ -182,6 +227,8 @@ def session(timeout):
         if ready.get('ready') is not True:
             raise RuntimeError('Outlook helper did not confirm session startup.')
         ready['startup_ms'] = round((time.monotonic() - started) * 1000, 1)
+        if benchmark is not None:
+            return benchmark_search(exchange, benchmark, timeout, ready['startup_ms'])
         print(json.dumps(ready, ensure_ascii=False), flush=True)
         for line in sys.stdin:
             try:
@@ -196,15 +243,12 @@ def session(timeout):
                 options = request.setdefault('options', {})
                 if not isinstance(options, dict):
                     raise ValueError('options must be an object.')
-                options['budget_seconds'] = min(120, seconds - 5)
+                options['budget_seconds'] = min(120, max(1, seconds - 5))
                 directory = prepare_attachment_output(options) if request['action'] == 'save-attachment' else None
             except (ValueError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
                 print(json.dumps({'ok': False, 'error': str(exc)}), flush=True)
                 continue
-            # Escaped JSON keeps Unicode data intact across console code pages.
-            process.stdin.write(json.dumps(request, ensure_ascii=True) + '\n')
-            process.stdin.flush()
-            data = receive(seconds)
+            data = exchange(request, seconds)
             use_local_attachment_path(data, directory)
             print(json.dumps(data, ensure_ascii=False), flush=True)
             if not data['ok'] or request['action'] == 'close':
@@ -229,14 +273,15 @@ def session(timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
-    for action in ('probe', 'search', 'read', *ATTACHMENT_ACTIONS, 'session'):
+    for action in ('probe', 'search', 'read', *ATTACHMENT_ACTIONS, 'session', 'benchmark'):
         command = commands.add_parser(action)
         command.add_argument('--timeout', type=int, default=40, help='Client timeout in seconds (5-180).')
         if action in ('probe', 'search'):
             command.add_argument('--max-folders', type=int, default=2000)
-        if action == 'search':
+        if action in ('search', 'benchmark'):
             command.add_argument('--term', dest='terms', action='append', help='Repeat for an OR-union of subject/body terms and contacts.')
             command.add_argument('--contact', dest='contacts', action='append', help='Repeat for contact names/addresses in the same union.')
+        if action == 'search':
             command.add_argument('--engine', choices=('table', 'scan'), default='table', help='scan is the reference route for comparison.')
             command.add_argument('--unread-only', action='store_true')
             for flag in ('subject', 'sender', 'participant', 'body', 'received-after', 'received-before', 'store-id', 'folder-contains'):
@@ -258,8 +303,12 @@ def main():
     if not 5 <= timeout <= 180:
         parser.error('--timeout must be between 5 and 180')
     options = {key: value for key, value in args.items() if value is not None}
-    options['budget_seconds'] = min(120, timeout - 5)
+    options['budget_seconds'] = min(120, max(1, timeout - 5))
     try:
+        if action == 'benchmark':
+            if not (options.get('terms') or options.get('contacts')):
+                parser.error('benchmark requires --term or --contact')
+            return session(timeout, options)
         if action == 'session':
             return session(timeout)
         directory = prepare_attachment_output(options) if action == 'save-attachment' else None

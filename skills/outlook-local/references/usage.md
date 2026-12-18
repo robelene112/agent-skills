@@ -61,7 +61,7 @@ Example requests, each on its own line:
 
 ```json
 {"action":"probe"}
-{"action":"search","options":{"terms":["Project Example","Magento"],"contacts":["contact@example.invalid","Example Contact"],"limit":100}}
+{"action":"search","options":{"terms":["Project Example","Magento"],"contacts":["contact@example.invalid","Example Contact"],"stream":true,"limit":100}}
 {"action":"search","options":{"continuation":"TOKEN_FROM_RESPONSE","limit":100}}
 {"action":"read","options":{"ref":"REF_FROM_MESSAGE","body_chars":0}}
 {"action":"refresh"}
@@ -80,10 +80,16 @@ scanning each project alias, contact and week. Contacts require item recipient
 lookups; a table prefilter must not exclude messages based on display names when
 the matching address may only become available through SMTP resolution.
 
-For a partial scan, `continuation` retains the actual folder iterator and seen
-identities. Send it back in the same session to make progress. No message page is
-returned until traversal finishes. Then the same token pages a retained sorted
-result set. Continue until the token is null and check coverage/issues separately.
+With `stream: true` on the initial session search, collect messages from **all**
+responses in discovery order. Read useful refs between requests. A page can
+return early when full, when there are hits after about two seconds, at the end
+of the text pass, or at a cooperative limit. Even without hits, streaming
+yields progress after about ten seconds between Outlook calls. A single slow
+Outlook call can take longer. Processing pauses until the next
+request. Without streaming, the session returns globally sorted pages only
+after traversal. Use `received_utc` for ordering streamed messages.
+Follow `continuation` in the same session even on empty pages until null, then
+check final coverage and issues. Never send new filters on a continuation.
 `next_offset` is informational in session mode; use the token, not `offset`.
 Continuation requests accept only `continuation`, `limit`, `max_candidates` and
 the wrapper-managed `budget_seconds`. Tokens cannot change filters or cross
@@ -94,13 +100,19 @@ Outlook IDs; reads resolve them to both original IDs in memory. Refs are derived
 from both IDs, stable across query routes for comparison, and usable only while
 registered in the active session. Raw IDs remain available in one-shot mode.
 
+A session indexes complete sender and recipient lookups for up to 20,000
+saved messages in memory. An unfiltered contact pass can skip nonmatches with
+the same store, entry ID and binary Exchange change key. Missing keys, lookup
+errors and potential hits require live inspection. A fresh session always
+starts cold. Use `refresh` if directory information changes.
+
 Folder handles and versioned body/HTML text are reused in the session. Text cache
 size is bounded to 32 MiB, with entries above 1 MiB of characters uncached. A body
 is fetched again if `LastModificationTime` changes or cannot be checked reliably.
 Unread state and ordinary item metadata are read live, even on a text cache hit.
 Profile/store changes clear the cache and invalidate continuations. `refresh`
-explicitly discards folder handles, text, query snapshots and registered refs;
-use it before later checks for new folders/mail, after finishing needed queries.
+explicitly discards folders, text, contacts, query snapshots and registered refs.
+Use it before later checks for new folders/mail, after finishing needed queries.
 `close`, EOF or helper termination discards the memory. No mail cache is written
 to disk. Close the helper when mail work ends.
 
@@ -143,7 +155,7 @@ requiring every name and project term in one narrow query. Dates refer to
 **ReceivedTime**, including when searching
 Sent Items, not automatically to SentOn. Boundaries are converted to UTC, the
 server prefilter is rounded outward to minutes using the Windows locale, and
-the client checks exact boundaries. Search results sort by received time and IDs.
+the client checks exact boundaries. Non-streamed results sort by received time and IDs.
 Search folders can expose duplicate items; the helper deduplicates by both IDs.
 Avoid reading live, unsaved drafts through this helper.
 
@@ -190,6 +202,16 @@ back to the reference scanner for that folder. Inspect `engine.table_folders`,
 `scan_folders` and `fallbacks`; a successful complete fallback is not a coverage
 failure. Provider errors during traversal are coverage failures.
 
+A mixed `terms` and `contacts` search normally sets `split_search: true`.
+It verifies filtered candidates against the full union, then checks the
+remaining contacts without opening unrelated bodies. A separate body filter,
+literal wildcard terms or the reference scanner use one pass. `phase` gives
+the current or next pass. Folder counts on split searches track the second
+pass. Candidate counts can include the same table row in both passes.
+`GetArray` fetches up to 128 rows per batch. If batching fails, the helper
+restarts that table row by row with deduplication. `contact_index_skips`
+counts avoided item lookups per response.
+
 `timings_ms` reports folder discovery, search and total helper time; startup is
 separate. `body_reads` counts actual Body/HTMLBody property fetches,
 `body_cache_hits` counts reused text, and `candidates_checked_total` tracks all
@@ -232,10 +254,26 @@ Check the unread-state fields as for mail reads. Failed exports clean up
 temporary files when the helper can finish. After a hard timeout, inspect the
 output directory before retrying.
 
-### First laptop comparison after the performance update
+### Optional laptop speed test
+
+Run only when measuring performance. Use relevant search terms and contacts.
+
+```bash
+python3 outlook-local.py benchmark --term 'Project Example' --contact 'Example Contact'
+```
+
+This runs two full searches in one new session and prints cumulative progress
+per pass without message details. It follows continuations automatically.
+Compare the two `complete: true` rows. `first_hit_ms` and `elapsed_ms` exclude
+startup and subsequent full-message reads. The second pass checks
+`same_matches` using the sets of message refs. A change or incomplete coverage
+returns exit code 2. Live mail can change during the test. This measures
+reuse within one session and does not establish native filter accuracy.
+
+### Separate validation of native filtering
 
 The table/bundling/session route has synthetic coverage but has not yet been
-measured against live Outlook. On its first use after this update, compare a few
+measured against live Outlook. During an explicit validation run, compare a few
 known positive and negative subject/body searches with `engine: "scan"`, using
 identical filters/scope. Include a name within a longer word, an apostrophe or
 Unicode where available, and a known sent/contact match. Finish all continuations
@@ -306,6 +344,8 @@ marker. The installed helper's later laptop acceptance is recorded above.
 - [Classic versus new Outlook support](https://support.microsoft.com/en-us/outlook/getstarted/feature-comparison-between-new-outlook-and-classic-outlook)
 - [Outlook object model security](https://learn.microsoft.com/en-us/office/vba/outlook/how-to/security/security-behavior-of-the-outlook-object-model)
 - [Items.Restrict limitations](https://learn.microsoft.com/en-us/office/vba/api/outlook.items.restrict)
+- [Batching Outlook table rows](https://learn.microsoft.com/en-us/office/vba/api/outlook.table.getarray)
+- [Exchange change key](https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-oxprops/e9ad95c1-83b7-4ee8-9d72-60f8faffc0d2)
 - [Native body filtering with GetTable](https://learn.microsoft.com/en-us/office/client-developer/outlook/pia/how-to-search-for-a-phrase-in-the-body-of-items-in-a-folder)
 - [Table filters and body limitations](https://learn.microsoft.com/en-us/office/vba/outlook/how-to/search-and-filter/unsupported-properties-in-a-table-object-or-table-filter)
 - [Date filters and UTC](https://learn.microsoft.com/en-us/office/vba/outlook/how-to/search-and-filter/filtering-items-using-a-date-time-comparison)

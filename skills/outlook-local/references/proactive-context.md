@@ -45,18 +45,20 @@ are insufficient.
    addresses from the request and maintained project context. Expand these as
    correspondence reveals other names, participants and related threads.
 2. Bundle project aliases in `terms` and contacts in `contacts` in one session
-   search, taking their OR-union rather than scanning the mailbox separately for
-   every name and week. Terms match subject/body; contacts match sender or recipients,
-   including sent mail and copied
-   recipients. Keep the full default mailbox/folder scope, including archives,
+   search with `stream: true`. Terms match subject/body. Contacts match sender
+   or recipients, including sent mail and copied recipients. The helper combines
+   either kind of match and deduplicates messages across both passes. Keep the
+   full default mailbox/folder scope, including archives,
    Deleted Items and Junk when accessible. Use both read and unread mail and
    cover the available history without a fixed recent-date cutoff. The helper
    combines the older individual filter flags with AND; use the new union for
    independent project/contact matches.
 3. Follow `continuation` in the same helper session until it is null, then verify
-   `search_complete_in_outlook_data` and `issues`. It resumes candidate traversal
-   after a cooperative limit and pages stored matches without rescanning. A
-   partial session scan returns no message page until traversal is finished.
+   `search_complete_in_outlook_data` and `issues`. Process every page, including
+   the first. Use the refs to read relevant hits immediately between requests.
+   Continue even after an empty page or a promising hit. For slow searches check
+   `phase`, `candidates_checked_total` and `matches_in_checked_candidates` at each
+   response. Compare timestamps across all pages before deciding who replied last.
    Use smaller date/folder partitions only if a one-shot call is necessary or a
    provider cannot complete its filter within a hard process timeout. A completed page is
    not a completed search, and a partial empty result does not prove absence.
