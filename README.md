@@ -13,6 +13,7 @@ kopie van Matt Pococks volledige stabiele skillset:
 | Instructies volgen | [$stappen](skills/stappen/SKILL.md) | Korte, genummerde instructies met één actie per stap |
 | Onderzoek | [$onderzoek](skills/onderzoek/SKILL.md) | Diepgang naar behoefte, actief tegenbewijs zoeken en doorslaggevende bronnen controleren |
 | Urenstaat | [$urenstaat](skills/urenstaat/SKILL.md) | Korte boekingsomschrijving per werkdag, indien nodig per taak |
+| Interne Odoo | [liberated-odoo](skills/liberated-odoo/SKILL.md) | Alleen WSL. Standaard lezen, per wijziging twee afzonderlijke akkoorden in de chat. Nooit mail versturen. |
 | Bestanden en werkaantekeningen | [workspace-hygiene](skills/workspace-hygiene/SKILL.md) | Davids notities zijn alleen-lezen. Agentnotities staan buiten klantrepositories. |
 | Tracker voor ontwikkeling | [github-issues](skills/github-issues/SKILL.md) | Nieuwe tickets en trackerspecificaties zijn GitHub Issues |
 | Programmeerregels | [development-preferences](skills/development-preferences/SKILL.md) | UX boven developer experience; verzorgde UI; prototypes op eigen VPS en domeinen, geen OpenAI Sites; geen cyberwerk met beperkte toegang |
@@ -145,8 +146,13 @@ globale instructies bij. Nieuwe upstream skills krijgen een link; verwijderde
 skills verliezen alleen hun door het script beheerde link. Andere skills blijven
 staan. De Odoo-projectskill en het Saito-voorstel worden niet globaal geactiveerd.
 
-WSL wordt automatisch herkend en krijgt ook `outlook-local`. Gewoon Linux krijgt
-geen Outlook- of VPS-instructies. Kies op een VPS eenmalig het VPS-profiel om ook
+WSL wordt automatisch herkend en krijgt ook `outlook-local` en `liberated-odoo`.
+Beide skills blijven buiten de profielen voor gewoon Linux en de VPS.
+Setup laat de lokale configuratie in `~/projects/.env.liberated` ongemoeid.
+De dubbele bevestiging is een agentinstructie. Odoo zelf handhaaft de
+toegangsrechten van het gebruikte account.
+
+Kies op een VPS eenmalig het VPS-profiel om ook
 de opslagverwijzing te activeren; volgende uitvoeringen onthouden die keuze:
 
 ```bash

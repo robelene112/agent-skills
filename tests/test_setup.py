@@ -30,7 +30,7 @@ class SetupTests(unittest.TestCase):
         self.repo.mkdir()
         (self.repo / 'instructions/global').mkdir(parents=True)
         (self.repo / 'instructions/global/AGENTS.md').write_text('# Personal rules\nRead the skills.\n')
-        for name in (*setup.PERSONAL, 'outlook-local', 'saito-dev', 'odoo-20'):
+        for name in (*setup.PERSONAL, 'outlook-local', 'liberated-odoo', 'saito-dev', 'odoo-20'):
             self.skill(self.repo / 'skills' / name)
         self.skill(self.repo / 'vendor/matt-pocock/skills/grill-with-docs')
         self.skill(self.repo / 'vendor/matt-pocock/skills/implement-spec')
@@ -91,6 +91,27 @@ class SetupTests(unittest.TestCase):
         self.assertIn('environments/vps/STORAGE.md', (self.home / '.codex/AGENTS.md').read_text())
         self.apply('linux')
         self.assertNotIn('environments/vps/STORAGE.md', (self.home / '.codex/AGENTS.md').read_text())
+
+    def test_liberated_odoo_is_wsl_only_and_leaves_local_config_alone(self):
+        config = self.home / 'projects/.env.liberated'
+        config.parent.mkdir()
+        config.write_text('local-only-marker')
+        config.chmod(0o600)
+        docs = (self.home / '.codex/AGENTS.md', self.home / '.claude/CLAUDE.md')
+        for profile in ('linux', 'wsl', 'wsl', 'vps', 'wsl', 'linux'):
+            with self.subTest(profile=profile):
+                self.apply(profile, claude=True)
+                for root in ('.agents/skills', '.claude/skills'):
+                    link = self.home / root / 'liberated-odoo'
+                    self.assertEqual(os.path.lexists(link), profile == 'wsl')
+                    if profile == 'wsl':
+                        self.assertEqual(link.resolve(), self.repo / 'skills/liberated-odoo')
+                for doc in docs:
+                    text = doc.read_text()
+                    self.assertEqual(text.count('~/.agents/skills/liberated-odoo/SKILL.md'), int(profile == 'wsl'))
+                    self.assertNotIn('local-only-marker', text)
+                self.assertEqual(config.read_text(), 'local-only-marker')
+                self.assertEqual(config.stat().st_mode & 0o777, 0o600)
 
     def test_conflict_preserves_all_existing_files_before_making_changes(self):
         conflicting = self.home / '.agents/skills/workspace-hygiene'

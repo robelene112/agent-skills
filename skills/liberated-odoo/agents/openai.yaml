@@ -1,0 +1,3 @@
+interface:
+  display_name: "Liberated Odoo"
+  short_description: "Interne Odoo raadplegen en wijzigingen dubbel bevestigen"

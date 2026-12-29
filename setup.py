@@ -106,6 +106,7 @@ def desired_skills(repo, env):
     sources = {name: repo / 'skills' / name for name in PERSONAL}
     if env == 'wsl':
         sources['outlook-local'] = repo / 'skills/outlook-local'
+        sources['liberated-odoo'] = repo / 'skills/liberated-odoo'
     vendor = repo / 'vendor/matt-pocock/skills'
     upstream = sorted(path for path in vendor.iterdir() if path.is_dir())
     if not upstream:
@@ -127,7 +128,15 @@ def global_guidance(repo, env):
                  'machine, read and apply `~/.agents/skills/outlook-local/SKILL.md`.\n'
                  'Proactively read mail during active sessions and gather the\n'
                  'project/contact mail history before project-specific work, following\n'
-                 'that skill. Preserve unread status.\n')
+                 'that skill. Preserve unread status.\n'
+                 '\nBefore accessing internal Odoo at Liberated, even for `direct:`, read\n'
+                 '`~/.agents/skills/liberated-odoo/SKILL.md`. Default to read-only on every\n'
+                 'route. Describe the exact change and ask David for approval in chat.\n'
+                 'Only after he approves, ask again and wait for his explicit confirmation\n'
+                 'in a second, separate reply before writing. The initial request does\n'
+                 'not count as approval. Apply only that change once. Ask twice again\n'
+                 'for a revised change, new task or new session. Never send email\n'
+                 'through Odoo, even with both approvals.\n')
     elif env == 'vps':
         text += ('\n\nFor disk-space decisions, large artifacts or filesystem work on this VPS,\n'
                  f'read `{repo}/environments/vps/STORAGE.md` and verify the actual mounts.\n')
